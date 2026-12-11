@@ -54,8 +54,9 @@ static inline void UNLOCK_CACHE(void)
 
 /* zset delete context for bplus delete_post (see zset_elem_delete_post) */
 typedef struct {
-    zset_meta_info *info;
-    bool            htree_delete; /* delete in hash tree */
+    zset_meta_info         *info;
+    bool                    htree_delete; /* delete in hash tree */
+    enum elem_delete_cause  cause;
 } zset_delete_ctx;
 
 /*
@@ -248,6 +249,7 @@ static void zset_elem_delete_post(bplus_elem_item *elem, void *arg)
         assert(deleted == e);
     }
 
+    CLOG_ZSET_ELEM_DELETE(info, e, ctx->cause);
     info->ccnt--;
     if (info->stotal > 0) { /* apply memory space */
         size_t stotal = slabs_space_size(do_zset_elem_ntotal(e)) + space_decreased;
@@ -301,6 +303,8 @@ static ENGINE_ERROR_CODE do_zset_elem_replace(zset_meta_info *info, htree_prev_i
     replaced = (zset_elem_item *)htree_elem_replace(pinfo, (htree_elem_item *)new_elem);
     assert(replaced == old_elem);
     assert(old_elem->linked == 0);
+
+    CLOG_ZSET_ELEM_INSERT(info, old_elem, new_elem);
 
     /* apply memory space */
     size_t old_stotal = slabs_space_size(do_zset_elem_ntotal(old_elem)) + space_decreased;
@@ -368,6 +372,7 @@ static ENGINE_ERROR_CODE do_zset_elem_add(zset_meta_info *info, htree_prev_info 
         return ret;
     }
 
+    CLOG_ZSET_ELEM_INSERT(info, NULL, elem);
     info->ccnt++;
     if (1) { /* apply memory space */
         size_t stotal = slabs_space_size(do_zset_elem_ntotal(elem)) + space_increased;
@@ -466,6 +471,7 @@ static ENGINE_ERROR_CODE do_zset_elem_update(zset_meta_info *info,
                 }
             }
         }
+        CLOG_ZSET_ELEM_INSERT(info, elem, elem);
     } else {
         /* different score or eflag size */
 #ifdef ENABLE_STICKY_ITEM
@@ -521,10 +527,11 @@ static uint32_t do_zset_elem_delete(zset_meta_info *info, const int nummembers,
 {
     bplus_meta *bplus = &info->bplus;
     uint32_t delcnt = 0;
-    zset_delete_ctx delete_ctx = {info, false};
+    zset_delete_ctx delete_ctx = {info, false, ELEM_DELETE_NORMAL};
     size_t space_decreased = 0;
 
     if (bplus->root != NULL) {
+        CLOG_ELEM_DELETE_BEGIN((coll_meta_info*)info, nummembers, ELEM_DELETE_NORMAL);
         if (nummembers == 0) {
             uint32_t hdelcnt = htree_elem_delete_bulk(&info->htree, 0 /* all */,
                                                       NULL, &space_decreased);
@@ -551,6 +558,7 @@ static uint32_t do_zset_elem_delete(zset_meta_info *info, const int nummembers,
         if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
             do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
         }
+        CLOG_ELEM_DELETE_END((coll_meta_info*)info, ELEM_DELETE_NORMAL);
     }
     return delcnt;
 }
@@ -560,32 +568,36 @@ static uint32_t do_zset_elem_delete_by_score(zset_meta_info *info,
                                              const eflag_filter *efilter, const uint32_t count,
                                              uint32_t *opcost)
 {
-    zset_delete_ctx delete_ctx = {info, true};
+    zset_delete_ctx delete_ctx = {info, true, ELEM_DELETE_NORMAL};
     uint32_t delcnt;
     size_t space_decreased = 0;
 
+    CLOG_ELEM_DELETE_BEGIN((coll_meta_info*)info, count, ELEM_DELETE_NORMAL);
     /* hash tree delete is done in delete_post */
     delcnt = bplus_elem_delete_bulk(&info->bplus, (srtype != BKEY_RANGE_TYPE_DSC), srange,
                                     efilter, 0, count, &delete_ctx, opcost, &space_decreased);
     if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
         do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
     }
+    CLOG_ELEM_DELETE_END((coll_meta_info*)info, ELEM_DELETE_NORMAL);
     return delcnt;
 }
 
 static uint32_t do_zset_elem_delete_by_rank(zset_meta_info *info,
                                             const uint32_t from_rank, const uint32_t to_rank)
 {
-    zset_delete_ctx delete_ctx = {info, true};
+    zset_delete_ctx delete_ctx = {info, true, ELEM_DELETE_NORMAL};
     uint32_t delcnt;
     size_t space_decreased = 0;
 
+    CLOG_ELEM_DELETE_BEGIN((coll_meta_info*)info, (to_rank - from_rank + 1), ELEM_DELETE_NORMAL);
     /* hash tree delete is done in delete_post */
     delcnt = bplus_elem_delete_by_posi(&info->bplus, from_rank, (to_rank - from_rank + 1),
                                        &delete_ctx, &space_decreased);
     if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
         do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
     }
+    CLOG_ELEM_DELETE_END((coll_meta_info*)info, ELEM_DELETE_NORMAL);
     return delcnt;
 }
 
@@ -671,9 +683,12 @@ static uint32_t do_zset_elem_get(zset_meta_info *info,
                                  const bool delete, zset_elem_item **elem_array)
 {
     uint32_t mcnt = 0;
-    zset_delete_ctx delete_ctx = {info, false};
+    zset_delete_ctx delete_ctx = {info, false, ELEM_DELETE_NORMAL};
     size_t space_decreased = 0;
 
+    if (delete) {
+        CLOG_ELEM_DELETE_BEGIN((coll_meta_info*)info, nummembers, ELEM_DELETE_NORMAL);
+    }
     if (nummembers == 0) {
         delete_ctx.htree_delete = true;
         /* hash tree delete is done in delete_post */
@@ -700,6 +715,7 @@ static uint32_t do_zset_elem_get(zset_meta_info *info,
         if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
             do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
         }
+        CLOG_ELEM_DELETE_END((coll_meta_info*)info, ELEM_DELETE_NORMAL);
     }
     return mcnt;
 }
@@ -731,13 +747,16 @@ static uint32_t do_zset_elem_get_by_score(zset_meta_info *info,
                                           const bool delete, zset_elem_item **elem_array,
                                           uint32_t *opcost)
 {
-    zset_delete_ctx delete_ctx = {info, true};
+    zset_delete_ctx delete_ctx = {info, true, ELEM_DELETE_NORMAL};
     uint32_t tot_found;
     size_t space_decreased = 0;
     /* the order is used only for a single score, which can have duplicate elements */
     bool forward = (srtype == BKEY_RANGE_TYPE_SIN ? (order == BTREE_ORDER_ASC)
                                                   : (srtype == BKEY_RANGE_TYPE_ASC));
 
+    if (delete) {
+        CLOG_ELEM_DELETE_BEGIN((coll_meta_info*)info, count, ELEM_DELETE_NORMAL);
+    }
     /* hash tree delete is done in delete_post */
     tot_found = bplus_elem_get_bulk(&info->bplus, forward, srange, efilter, offset, count,
                                     delete, &delete_ctx, (bplus_elem_item **)elem_array,
@@ -746,6 +765,7 @@ static uint32_t do_zset_elem_get_by_score(zset_meta_info *info,
         if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
             do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
         }
+        CLOG_ELEM_DELETE_END((coll_meta_info*)info, ELEM_DELETE_NORMAL);
     }
     return tot_found;
 }
@@ -756,10 +776,13 @@ static ENGINE_ERROR_CODE do_zset_elem_get_by_rank(zset_meta_info *info,
                                                   zset_elem_item **elem_array,
                                                   uint32_t *elem_count)
 {
-    zset_delete_ctx delete_ctx = {info, true};
+    zset_delete_ctx delete_ctx = {info, true, ELEM_DELETE_NORMAL};
     size_t space_decreased = 0;
     ENGINE_ERROR_CODE ret;
 
+    if (delete) {
+        CLOG_ELEM_DELETE_BEGIN((coll_meta_info*)info, count, ELEM_DELETE_NORMAL);
+    }
     /* hash tree delete is done in delete_post */
     ret = bplus_elem_get_by_posi(&info->bplus, from_rank, count, forward,
                                  delete, &delete_ctx,
@@ -769,6 +792,7 @@ static ENGINE_ERROR_CODE do_zset_elem_get_by_rank(zset_meta_info *info,
         if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
             do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
         }
+        CLOG_ELEM_DELETE_END((coll_meta_info*)info, ELEM_DELETE_NORMAL);
     }
     return ret;
 }
@@ -778,9 +802,12 @@ static uint32_t do_zset_elem_get_rand(zset_meta_info *info,
                                       zset_elem_item **elem_array)
 {
     uint32_t fcnt;
-    zset_delete_ctx delete_ctx = {info, false};
+    zset_delete_ctx delete_ctx = {info, false, ELEM_DELETE_NORMAL};
     size_t space_decreased = 0;
 
+    if (delete) {
+        CLOG_ELEM_DELETE_BEGIN((coll_meta_info*)info, count, ELEM_DELETE_NORMAL);
+    }
     if (count >= info->ccnt || count == 0) { /* Return all */
         delete_ctx.htree_delete = true;
         /* hash tree delete is done in delete_post */
@@ -805,6 +832,7 @@ static uint32_t do_zset_elem_get_rand(zset_meta_info *info,
         if (info->stotal > 0 && space_decreased > 0) { /* apply memory space */
             do_coll_space_decr((coll_meta_info *)info, ITEM_TYPE_ZSET, space_decreased);
         }
+        CLOG_ELEM_DELETE_END((coll_meta_info*)info, ELEM_DELETE_NORMAL);
     }
     return fcnt;
 }
@@ -1431,7 +1459,7 @@ uint32_t zset_elem_delete_with_count(zset_meta_info *info, const uint32_t count)
 
     // cache_lock is held by caller.
     if (bplus->root != NULL) {
-        zset_delete_ctx delete_ctx = {info, true};
+        zset_delete_ctx delete_ctx = {info, true, ELEM_DELETE_COLL};
         /* hash tree delete is done in delete_post */
         delcnt = bplus_elem_delete_bulk(bplus, true, NULL, NULL, 0, count,
                                         &delete_ctx, NULL, &space_decreased);
@@ -1590,6 +1618,60 @@ ENGINE_ERROR_CODE zset_apply_elem_insert(void *engine, hash_item *it,
     } while(0);
 
     if (ret != ENGINE_SUCCESS) { /* Remove inconsistent hash_item */
+        do_item_unlink(it, ITEM_UNLINK_NORMAL);
+    }
+    UNLOCK_CACHE();
+
+    return ret;
+}
+
+ENGINE_ERROR_CODE zset_apply_elem_delete(void *engine, hash_item *it,
+                                         const char *member, const uint32_t nbytes,
+                                         const bool drop_if_empty)
+{
+    const char *key = item_get_key(it);
+    zset_meta_info *info;
+    field_t mlist;
+    uint32_t ndeleted;
+    ENGINE_ERROR_CODE ret = ENGINE_SUCCESS;
+
+    mlist.value = (char*)member;
+    mlist.length = nbytes;
+
+    logger->log(ITEM_APPLY_LOG_LEVEL, NULL,
+                "zset_apply_elem_delete. key=%.*s nkey=%u member=%.*s nbytes=%u\n",
+                PRINT_NKEY(it->nkey), key, it->nkey, nbytes, member, nbytes);
+
+    LOCK_CACHE();
+    do {
+        if (!item_is_valid(it)) {
+            logger->log(EXTENSION_LOG_WARNING, NULL, "zset_apply_elem_delete failed."
+                        " invalid item.\n");
+            ret = ENGINE_KEY_ENOENT; break;
+        }
+
+        info = (zset_meta_info *)item_get_meta(it);
+        if (info->ccnt == 0) {
+            logger->log(EXTENSION_LOG_INFO, NULL, "zset_apply_elem_delete failed."
+                        " no element.\n");
+            ret = ENGINE_ELEM_ENOENT; break;
+        }
+
+        ndeleted = do_zset_elem_delete(info, 1, &mlist);
+        if (ndeleted == 0) {
+            logger->log(EXTENSION_LOG_INFO, NULL, "zset_apply_elem_delete failed."
+                        " no element deleted. key=%.*s nkey=%u member=%.*s nbytes=%u\n",
+                        PRINT_NKEY(it->nkey), key, it->nkey, nbytes, member, nbytes);
+            ret = ENGINE_ELEM_ENOENT; break;
+        }
+    } while(0);
+
+    if (ret == ENGINE_SUCCESS || ret == ENGINE_ELEM_ENOENT) {
+        if (drop_if_empty && info->ccnt == 0) {
+            do_item_unlink(it, ITEM_UNLINK_NORMAL);
+        }
+    } else {
+        /* Remove inconsistent hash_item */
         do_item_unlink(it, ITEM_UNLINK_NORMAL);
     }
     UNLOCK_CACHE();
