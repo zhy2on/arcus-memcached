@@ -1148,6 +1148,25 @@ default_btree_elem_smget(ENGINE_HANDLE* handle, const void* cookie,
 #endif
 
 /*
+ * ZSet Collection API
+ */
+
+static ENGINE_ERROR_CODE
+default_zset_struct_create(ENGINE_HANDLE* handle, const void* cookie,
+                           const void* key, const int nkey, item_attr *attrp,
+                           uint16_t vbucket)
+{
+    struct default_engine* engine = get_handle(handle);
+    ENGINE_ERROR_CODE ret;
+    VBUCKET_GUARD(engine, vbucket);
+
+    ACTION_BEFORE_WRITE(cookie, key, nkey);
+    ret = zset_struct_create(key, nkey, "\r\n", 2, attrp, cookie);
+    ACTION_AFTER_WRITE(cookie, engine, ret);
+    return ret;
+}
+
+/*
  * Item Attribute API
  */
 
@@ -2081,6 +2100,8 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
 #ifdef SUPPORT_BOP_SMGET
          .btree_elem_smget   = default_btree_elem_smget,
 #endif
+         /* ZSET Collection API */
+         .zset_struct_create = default_zset_struct_create,
          /* Attributes API */
          .getattr          = default_getattr,
          .setattr          = default_setattr,

@@ -154,6 +154,9 @@ struct thread_stats {
     uint64_t          bop_decr_elem_hits;
     uint64_t          bop_decr_none_hits;
     uint64_t          bop_decr_misses;
+    /* zset command stats */
+    uint64_t          cmd_zop_create;
+    uint64_t          zop_create_oks;
     /* attribute command stats */
     uint64_t          cmd_getattr;
     uint64_t          cmd_setattr;

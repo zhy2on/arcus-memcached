@@ -595,6 +595,13 @@ extern "C" {
                                               uint16_t vbucket);
 #endif
         /*
+         * ZSET Interface
+         */
+        ENGINE_ERROR_CODE (*zset_struct_create)(ENGINE_HANDLE* handle, const void* cookie,
+                                                const void* key, const int nkey,
+                                                item_attr *attrp, uint16_t vbucket);
+
+        /*
          * ATTR Interface
          */
         ENGINE_ERROR_CODE (*getattr)(ENGINE_HANDLE* handle, const void* cookie,

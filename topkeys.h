@@ -57,6 +57,9 @@
                     C(bop_incr_elem_hits) C(bop_incr_none_hits) C(bop_incr_misses) \
                     C(bop_decr_elem_hits) C(bop_decr_none_hits) C(bop_decr_misses)
 
+/* A list of zset operations */
+#define TK_ZOPS(C)  C(zop_create_oks)
+
 /* A list of attribute operations */
 #define TK_AOPS(C)  C(getattr_hits) C(getattr_misses) C(setattr_hits) C(setattr_misses)
 
@@ -90,6 +93,7 @@ typedef struct topkey_item {
     TK_SOPS(TK_CUR)
     TK_MOPS(TK_CUR)
     TK_BOPS(TK_CUR)
+    TK_ZOPS(TK_CUR)
     TK_AOPS(TK_CUR)
 #undef TK_CUR
     char key[]; /* A variable length array in the struct itself */

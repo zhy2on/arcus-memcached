@@ -1681,6 +1681,7 @@ static inline char get_item_type_char(uint8_t type)
     else if (type == ITEM_TYPE_SET)    return 'S';
     else if (type == ITEM_TYPE_MAP)    return 'M';
     else if (type == ITEM_TYPE_BTREE)  return 'B';
+    else if (type == ITEM_TYPE_ZSET)   return 'Z';
     else                               return 'A';
 }
 
@@ -7695,6 +7696,7 @@ static void complete_nread(conn *c)
 #define SOP_KEY_TOKEN 2
 #define MOP_KEY_TOKEN 2
 #define BOP_KEY_TOKEN 2
+#define ZOP_KEY_TOKEN 2
 
 #define MAX_TOKENS 30
 
@@ -8063,6 +8065,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
 #endif
     APPEND_STAT("cmd_bop_incr", "%"PRIu64, thread_stats.cmd_bop_incr);
     APPEND_STAT("cmd_bop_decr", "%"PRIu64, thread_stats.cmd_bop_decr);
+    APPEND_STAT("cmd_zop_create", "%"PRIu64, thread_stats.cmd_zop_create);
     APPEND_STAT("cmd_getattr", "%"PRIu64, thread_stats.cmd_getattr);
     APPEND_STAT("cmd_setattr", "%"PRIu64, thread_stats.cmd_setattr);
     APPEND_STAT("get_hits", "%"PRIu64, thread_stats.get_hits);
@@ -8144,6 +8147,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("bop_decr_elem_hits", "%"PRIu64, thread_stats.bop_decr_elem_hits);
     APPEND_STAT("bop_decr_none_hits", "%"PRIu64, thread_stats.bop_decr_none_hits);
     APPEND_STAT("bop_decr_misses", "%"PRIu64, thread_stats.bop_decr_misses);
+    APPEND_STAT("zop_create_oks", "%"PRIu64, thread_stats.zop_create_oks);
     APPEND_STAT("getattr_misses", "%"PRIu64, thread_stats.getattr_misses);
     APPEND_STAT("getattr_hits", "%"PRIu64, thread_stats.getattr_hits);
     APPEND_STAT("setattr_misses", "%"PRIu64, thread_stats.setattr_misses);
@@ -9743,6 +9747,12 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "* <bitwop> : &, |, ^" "\n"
         "\t" "* <compop> : EQ, NE, LT, LE, GT, GE" "\n"
         );
+    } else if (ntokens > 2 && strcmp(type, "zset") == 0) {
+        out_string(c,
+        "\t" "zop create <key> <attributes> [noreply]\\r\\n" "\n"
+        "\n"
+        "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
+        );
     } else if (ntokens > 2 && strcmp(type, "attr") == 0) {
         out_string(c,
         "\t" "getattr <key> [<attribute name> ...]\\r\\n" "\n"
@@ -9831,7 +9841,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "shutdown [seconds]\\r\\n" "\n"
         );
     } else {
-        char *cmd_types[] = { "kv", "list", "set", "map", "btree", "attr",
+        char *cmd_types[] = { "kv", "list", "set", "map", "btree", "zset", "attr",
 #ifdef SCAN_COMMAND
                               "scan",
 #endif
@@ -9970,6 +9980,9 @@ static bool scan_validate_type(char *type_str, ENGINE_ITEM_TYPE *ittype)
             break;
         case 'B':
             *ittype = ITEM_TYPE_BTREE;
+            break;
+        case 'Z':
+            *ittype = ITEM_TYPE_ZSET;
             break;
         default:
             return false;
@@ -10495,7 +10508,8 @@ static inline int get_coll_create_attr_from_tokens(token_t *tokens, const int nt
                                                    int coll_type, item_attr *attrp)
 {
     assert(coll_type==ITEM_TYPE_LIST || coll_type==ITEM_TYPE_SET ||
-           coll_type==ITEM_TYPE_MAP || coll_type==ITEM_TYPE_BTREE);
+           coll_type==ITEM_TYPE_MAP || coll_type==ITEM_TYPE_BTREE ||
+           coll_type==ITEM_TYPE_ZSET);
     int64_t exptime;
 
     /* create attributes: <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable] */
@@ -13227,6 +13241,80 @@ static void process_bop_command(conn *c, token_t *tokens, const size_t ntokens)
     }
 }
 
+static void process_zop_create(conn *c, char *key, size_t nkey, item_attr *attrp)
+{
+    assert(c->ewouldblock == false);
+
+    ENGINE_ERROR_CODE ret;
+    ret = mc_engine.v1->zset_struct_create(mc_engine.v0, c, key, nkey, attrp, 0);
+    CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+
+    switch (ret) {
+    case ENGINE_SUCCESS:
+        STATS_OKS(c, zop_create, key, nkey);
+        out_string(c, "CREATED");
+        break;
+    default:
+        STATS_CMD_NOKEY(c, zop_create);
+        if (ret == ENGINE_KEY_EEXISTS)       out_string(c, "EXISTS");
+        else if (ret == ENGINE_PREFIX_ENAME) out_string(c, "CLIENT_ERROR invalid prefix name");
+        else if (ret == ENGINE_ENOMEM)       out_string(c, "SERVER_ERROR out of memory");
+        else handle_unexpected_errorcode_ascii(c, __func__, ret);
+    }
+}
+
+static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
+{
+    assert(c != NULL);
+    char *subcommand;
+    char *key;
+    size_t nkey;
+
+    CHECK_NTOKENS(ntokens, 6, 10);
+
+    nkey = tokens[ZOP_KEY_TOKEN].length;
+    if (nkey > KEY_MAX_LENGTH) {
+        out_string(c, "CLIENT_ERROR bad command line format");
+        return;
+    }
+    key = tokens[ZOP_KEY_TOKEN].value;
+
+#ifdef SASL_ENABLED
+    if (settings.require_sasl && !check_ascii_auth(c, AUTHZ_ZSET, key, tokens, ntokens)) {
+        out_string(c, "CLIENT_ERROR unauthorized");
+        return;
+    }
+#endif
+
+    c->coll_key = key;
+    c->coll_nkey = nkey;
+
+    subcommand = tokens[SUBCOMMAND_TOKEN].value;
+
+    if (strcmp(subcommand, "create") == 0) {
+        CHECK_NTOKENS(ntokens, 6, 10);
+
+        set_noreply_maybe(c, tokens, ntokens);
+
+        int read_ntokens = ZOP_KEY_TOKEN+1;
+        int post_ntokens = 1 + (c->noreply ? 1 : 0);
+        int rest_ntokens = ntokens - read_ntokens - post_ntokens;
+
+        if (get_coll_create_attr_from_tokens(&tokens[read_ntokens], rest_ntokens,
+                                             ITEM_TYPE_ZSET, &c->coll_attr_space) != 0) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+        c->coll_attrp = &c->coll_attr_space;
+        process_zop_create(c, key, nkey, c->coll_attrp);
+    }
+    else {
+        print_invalid_command(c, tokens, ntokens);
+        out_string(c, "ERROR unknown command");
+    }
+}
+
 static size_t attr_to_printable_buffer(char *ptr, ENGINE_ITEM_ATTR attr_id, item_attr *attr_datap)
 {
     if (attr_id == ATTR_TYPE)
@@ -13720,6 +13808,8 @@ static void process_command_ascii(conn *c, char *command, int cmdlen)
             process_sop_command(c, tokens, ntokens);
         } else if (strcmp(cmd, "lop") == 0) {
             process_lop_command(c, tokens, ntokens);
+        } else if (strcmp(cmd, "zop") == 0) {
+            process_zop_command(c, tokens, ntokens);
         } else {
             unknown_command = true;
         }

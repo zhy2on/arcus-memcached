@@ -1381,11 +1381,12 @@ static int item_dump_write_key(char *buffer, hash_item *it, rel_time_t mc_curtim
     int   length = 0;
 
     /* dump format : < type, key, exptime > */
-    /* item type: L(list), S(set), M(map), B(b+tree), K(kv) */
+    /* item type: L(list), S(set), M(map), B(b+tree), Z(zset), K(kv) */
     if (IS_LIST_ITEM(it))       memcpy(bufptr, "L ", 2);
     else if (IS_SET_ITEM(it))   memcpy(bufptr, "S ", 2);
     else if (IS_MAP_ITEM(it))   memcpy(bufptr, "M ", 2);
     else if (IS_BTREE_ITEM(it)) memcpy(bufptr, "B ", 2);
+    else if (IS_ZSET_ITEM(it))  memcpy(bufptr, "Z ", 2);
     else                        memcpy(bufptr, "K ", 2);
     bufptr += 2;
     length += 2;

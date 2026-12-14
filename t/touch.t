@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 use strict;
-use Test::More tests =>19;
+use Test::More tests =>22;
 use FindBin qw($Bin);
 use lib "$Bin/lib";
 use MemcachedTest;
@@ -25,6 +25,8 @@ mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "mop create mkey 0 0 1 error"; $rst = "CREATED";
 mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "bop create bkey 0 0 1 error"; $rst = "CREATED";
+mem_cmd_is($sock, $cmd, "", $rst);
+$cmd = "zop create zkey 0 0 1 error"; $rst = "CREATED";
 mem_cmd_is($sock, $cmd, "", $rst);
 
 # Success Cases
@@ -60,6 +62,13 @@ mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "touch bkey 1"; $rst = "TOUCHED";
 mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "getattr bkey expiretime";
+$rst = "ATTR expiretime=1\n"
+     . "END";
+mem_cmd_is($sock, $cmd, "", $rst);
+# zset
+$cmd = "touch zkey 1"; $rst = "TOUCHED";
+mem_cmd_is($sock, $cmd, "", $rst);
+$cmd = "getattr zkey expiretime";
 $rst = "ATTR expiretime=1\n"
      . "END";
 mem_cmd_is($sock, $cmd, "", $rst);
