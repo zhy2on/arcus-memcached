@@ -355,6 +355,7 @@ struct conn {
     field_t      coll_field;   /* field in map collection */
     /* zset collection */
     double       coll_score;   /* score in zset collection */
+    double      *coll_scorep;  /* NULL if the score is not updated */
     uint8_t      coll_eflag[MAX_EFLAG_LENG]; /* eflag in zset collection */
     uint8_t      coll_neflag;  /* eflag length in zset collection */
     ENGINE_UPDATE_COND coll_cond; /* score update condition in zset collection */

@@ -881,6 +881,7 @@ static void conn_coll_eitem_free(conn *c)
       /* zop */
       case OPERATION_ZOP_INSERT:
       case OPERATION_ZOP_UPSERT:
+      case OPERATION_ZOP_UPDATE:
         free(c->coll_eitem);
         break;
       default:
@@ -2911,6 +2912,53 @@ static void process_zop_insert_complete(conn *c)
     c->coll_eitem = NULL;
 }
 
+static void process_zop_update_complete(conn *c)
+{
+    assert(c->coll_op == OPERATION_ZOP_UPDATE);
+    assert(c->coll_eitem != NULL);
+    value_item *member = (value_item *)c->coll_eitem;
+
+    if (strncmp(&member->ptr[member->len-2], "\r\n", 2) != 0) {
+        out_string(c, "CLIENT_ERROR bad data chunk");
+    } else if (c->coll_scorep == NULL && c->coll_eupdate.neflag == EFLAG_NULL) {
+        /* Nothing to update */
+        out_string(c, "NOTHING_TO_UPDATE");
+    } else {
+        ENGINE_ERROR_CODE ret;
+        ret = mc_engine.v1->zset_elem_update(mc_engine.v0, c, c->coll_key, c->coll_nkey,
+                                             member->ptr, member->len-2,
+                                             c->coll_scorep, c->coll_cond,
+                                             (c->coll_eupdate.neflag == EFLAG_NULL ? NULL : &c->coll_eupdate),
+                                             0);
+        CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+
+        switch (ret) {
+        case ENGINE_SUCCESS:
+            STATS_ELEM_HITS(c, zop_update, c->coll_key, c->coll_nkey);
+            out_string(c, "UPDATED");
+            break;
+        case ENGINE_ELEM_ENOENT:
+            STATS_NONE_HITS(c, zop_update, c->coll_key, c->coll_nkey);
+            out_string(c, "NOT_FOUND_ELEMENT");
+            break;
+        case ENGINE_KEY_ENOENT:
+            STATS_MISSES(c, zop_update, c->coll_key, c->coll_nkey);
+            out_string(c, "NOT_FOUND");
+            break;
+        default:
+            STATS_CMD_NOKEY(c, zop_update);
+            if (ret == ENGINE_EBADTYPE)        out_string(c, "TYPE_MISMATCH");
+            else if (ret == ENGINE_EBADEFLAG)  out_string(c, "EFLAG_MISMATCH");
+            else if (ret == ENGINE_NOT_STORED) out_string(c, "NOT_STORED");
+            else if (ret == ENGINE_ENOMEM)     out_string(c, "SERVER_ERROR out of memory");
+            else handle_unexpected_errorcode_ascii(c, __func__, ret);
+        }
+    }
+
+    free(c->coll_eitem);
+    c->coll_eitem = NULL;
+}
+
 /**
  * Get a suffix buffer and insert it into the list of used suffix buffers
  * @param c the connection object
@@ -3295,6 +3343,7 @@ static void complete_update_ascii(conn *c)
         else if (c->coll_op == OPERATION_BOP_UPDATE) process_bop_update_complete(c);
         else if (c->coll_op == OPERATION_ZOP_INSERT ||
                  c->coll_op == OPERATION_ZOP_UPSERT) process_zop_insert_complete(c);
+        else if (c->coll_op == OPERATION_ZOP_UPDATE) process_zop_update_complete(c);
 #ifdef SUPPORT_BOP_MGET
         else if (c->coll_op == OPERATION_BOP_MGET) process_bop_mget_complete(c);
 #endif
@@ -8131,6 +8180,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("cmd_bop_decr", "%"PRIu64, thread_stats.cmd_bop_decr);
     APPEND_STAT("cmd_zop_create", "%"PRIu64, thread_stats.cmd_zop_create);
     APPEND_STAT("cmd_zop_insert", "%"PRIu64, thread_stats.cmd_zop_insert);
+    APPEND_STAT("cmd_zop_update", "%"PRIu64, thread_stats.cmd_zop_update);
     APPEND_STAT("cmd_getattr", "%"PRIu64, thread_stats.cmd_getattr);
     APPEND_STAT("cmd_setattr", "%"PRIu64, thread_stats.cmd_setattr);
     APPEND_STAT("get_hits", "%"PRIu64, thread_stats.get_hits);
@@ -8215,6 +8265,9 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("zop_create_oks", "%"PRIu64, thread_stats.zop_create_oks);
     APPEND_STAT("zop_insert_hits", "%"PRIu64, thread_stats.zop_insert_hits);
     APPEND_STAT("zop_insert_misses", "%"PRIu64, thread_stats.zop_insert_misses);
+    APPEND_STAT("zop_update_misses", "%"PRIu64, thread_stats.zop_update_misses);
+    APPEND_STAT("zop_update_elem_hits", "%"PRIu64, thread_stats.zop_update_elem_hits);
+    APPEND_STAT("zop_update_none_hits", "%"PRIu64, thread_stats.zop_update_none_hits);
     APPEND_STAT("getattr_misses", "%"PRIu64, thread_stats.getattr_misses);
     APPEND_STAT("getattr_hits", "%"PRIu64, thread_stats.getattr_hits);
     APPEND_STAT("setattr_misses", "%"PRIu64, thread_stats.setattr_misses);
@@ -9819,8 +9872,11 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "zop create <key> <attributes> [noreply]\\r\\n" "\n"
         "\t" "zop insert <key> <score> [<eflag>] <bytes> [create <attributes>] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
         "\t" "zop upsert <key> <score> [<eflag>] <bytes> [gt|lt] [create <attributes>] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
+        "\t" "zop update <key> <score>|- [<eflag_update>] <bytes> [gt|lt] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
         "\n"
         "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
+        "\t" "* <eflag_update> : [<offset> <bitwop>] <value>" "\n"
+        "\t" "* <bitwop> : &, |, ^" "\n"
         );
     } else if (ntokens > 2 && strcmp(type, "attr") == 0) {
         out_string(c,
@@ -13329,11 +13385,12 @@ static void process_bop_command(conn *c, token_t *tokens, const size_t ntokens)
 }
 
 /* The member is stored without "\r\n", so read the data line into a buffer
- * and copy it to the element in process_zop_insert_complete(). */
+ * instead of an element. */
 static void process_zop_prepare_nread(conn *c, int cmd, const int vlen)
 {
     assert(cmd == (int)OPERATION_ZOP_INSERT ||
-           cmd == (int)OPERATION_ZOP_UPSERT);
+           cmd == (int)OPERATION_ZOP_UPSERT ||
+           cmd == (int)OPERATION_ZOP_UPDATE);
     value_item *member = NULL;
     ENGINE_ERROR_CODE ret = ENGINE_SUCCESS;
 
@@ -13351,10 +13408,14 @@ static void process_zop_prepare_nread(conn *c, int cmd, const int vlen)
         c->rltotal = 0;
         c->coll_eitem  = (void *)member;
         c->coll_ecount = 1;
-        c->coll_op     = cmd; /* OPERATION_ZOP_INSERT | OPERATION_ZOP_UPSERT */
+        c->coll_op     = cmd;
         conn_set_state(c, conn_nread);
     } else {
-        STATS_CMD_NOKEY(c, zop_insert);
+        if (cmd == (int)OPERATION_ZOP_UPDATE) {
+            STATS_CMD_NOKEY(c, zop_update);
+        } else {
+            STATS_CMD_NOKEY(c, zop_insert);
+        }
         if (ret == ENGINE_E2BIG)       out_string(c, "CLIENT_ERROR too large value");
         else if (ret == ENGINE_ENOMEM) out_string(c, "SERVER_ERROR out of memory");
         else handle_unexpected_errorcode_ascii(c, __func__, ret);
@@ -13493,6 +13554,102 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
 
         if (check_and_handle_pipe_state(c)) {
             process_zop_prepare_nread(c, subcommid, vlen);
+        } else { /* pipe error */
+            c->sbytes = vlen;
+            conn_set_state(c, conn_swallow);
+        }
+    }
+    else if (strcmp(subcommand, "update") == 0) {
+        int32_t vlen;
+
+        CHECK_NTOKENS(ntokens, 6, 11);
+
+        set_pipe_noreply_maybe(c, tokens, ntokens);
+
+        int read_ntokens = ZOP_KEY_TOKEN + 1;
+        int post_ntokens = 1 + (c->noreply ? 1 : 0);
+
+        if (strcmp(tokens[read_ntokens].value, "-") == 0) {
+            c->coll_scorep = NULL; /* do not update the score */
+        } else {
+            if (get_double_from_str(tokens[read_ntokens].value, &c->coll_score) != 0) {
+                print_invalid_command(c, tokens, ntokens);
+                out_string(c, "CLIENT_ERROR bad command line format");
+                return;
+            }
+            c->coll_scorep = &c->coll_score;
+        }
+        read_ntokens += 1;
+
+        c->coll_cond = UPDATE_COND_NONE;
+        if (strcmp(tokens[ntokens-post_ntokens-1].value, "gt") == 0) {
+            c->coll_cond = UPDATE_COND_GT;
+            post_ntokens += 1;
+        } else if (strcmp(tokens[ntokens-post_ntokens-1].value, "lt") == 0) {
+            c->coll_cond = UPDATE_COND_LT;
+            post_ntokens += 1;
+        }
+        if (c->coll_cond != UPDATE_COND_NONE && c->coll_scorep == NULL) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+
+        int rest_ntokens = ntokens - read_ntokens - post_ntokens;
+
+        if (rest_ntokens > 1) {
+            uint32_t offset;
+            int      length;
+            if (rest_ntokens > 2) {
+                if (! safe_strtoul(tokens[read_ntokens].value, &offset) || offset >= MAX_EFLAG_LENG) {
+                    print_invalid_command(c, tokens, ntokens);
+                    out_string(c, "CLIENT_ERROR bad command line format");
+                    return;
+                }
+                c->coll_eupdate.offset = (uint8_t)offset;
+                c->coll_eupdate.bitwop = get_bitwise_op_from_str(tokens[read_ntokens+1].value);
+                if (c->coll_eupdate.bitwop == BITWISE_OP_MAX) {
+                    print_invalid_command(c, tokens, ntokens);
+                    out_string(c, "CLIENT_ERROR bad command line format");
+                    return;
+                }
+                read_ntokens += 2;
+                rest_ntokens -= 2;
+            } else {
+                c->coll_eupdate.bitwop = BITWISE_OP_MAX;
+            }
+            if (strncmp(tokens[read_ntokens].value, "0x", 2) == 0) {
+                length = get_eflag_from_str(tokens[read_ntokens].value, c->coll_eupdate.eflag);
+                if (length < 0) {
+                    print_invalid_command(c, tokens, ntokens);
+                    out_string(c, "CLIENT_ERROR bad command line format");
+                    return;
+                }
+            } else {
+                if (! safe_strtol(tokens[read_ntokens].value, &length) || length != 0) {
+                    print_invalid_command(c, tokens, ntokens);
+                    out_string(c, "CLIENT_ERROR bad command line format");
+                    return;
+                }
+            }
+            c->coll_eupdate.neflag = (uint8_t)length;
+            read_ntokens += 1;
+            rest_ntokens -= 1;
+        } else {
+            c->coll_eupdate.neflag = EFLAG_NULL;
+        }
+
+        if ((rest_ntokens != 1) ||
+            (! safe_strtol(tokens[read_ntokens].value, &vlen)) ||
+            (vlen < 0 || vlen > (INT_MAX-2))) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+        vlen += 2;
+
+        if (check_and_handle_pipe_state(c)) {
+            process_zop_prepare_nread(c, (int)OPERATION_ZOP_UPDATE, vlen);
         } else { /* pipe error */
             c->sbytes = vlen;
             conn_set_state(c, conn_swallow);

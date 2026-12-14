@@ -615,6 +615,13 @@ extern "C" {
                                               bool *replaced, bool *created,
                                               uint16_t vbucket);
 
+        ENGINE_ERROR_CODE (*zset_elem_update)(ENGINE_HANDLE* handle, const void* cookie,
+                                              const void* key, const int nkey,
+                                              const char *member, const uint32_t nbytes,
+                                              const double *score, ENGINE_UPDATE_COND cond,
+                                              const eflag_update *eupdate,
+                                              uint16_t vbucket);
+
         /*
          * ATTR Interface
          */
