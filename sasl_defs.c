@@ -170,6 +170,7 @@ uint16_t arcus_sasl_authz(const char *username)
                 else if (strcmp(token, "set")   == 0) ret |= AUTHZ_SET | AUTHZ_DELETE;
                 else if (strcmp(token, "map")   == 0) ret |= AUTHZ_MAP | AUTHZ_DELETE;
                 else if (strcmp(token, "btree") == 0) ret |= AUTHZ_BTREE | AUTHZ_DELETE;
+                else if (strcmp(token, "zset")  == 0) ret |= AUTHZ_ZSET | AUTHZ_DELETE;
                 else if (strcmp(token, "scan")  == 0) ret |= AUTHZ_SCAN;
                 else if (strcmp(token, "flush") == 0) ret |= AUTHZ_FLUSH;
                 else if (strcmp(token, "attr")  == 0) ret |= AUTHZ_ATTR;

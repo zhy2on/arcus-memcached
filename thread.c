@@ -783,6 +783,9 @@ void threadlocal_stats_clear(struct thread_stats *stats)
     stats->bop_decr_elem_hits = 0;
     stats->bop_decr_none_hits = 0;
     stats->bop_decr_misses = 0;
+    /* zset command stats */
+    stats->cmd_zop_create = 0;
+    stats->zop_create_oks = 0;
     /* attribute command stats */
     stats->cmd_getattr = 0;
     stats->cmd_setattr = 0;
@@ -957,6 +960,9 @@ void threadlocal_stats_aggregate(struct thread_stats *thread_stats, struct threa
         stats->bop_decr_elem_hits += thread_stats[ii].bop_decr_elem_hits;
         stats->bop_decr_none_hits += thread_stats[ii].bop_decr_none_hits;
         stats->bop_decr_misses += thread_stats[ii].bop_decr_misses;
+        /* zset command stats */
+        stats->cmd_zop_create += thread_stats[ii].cmd_zop_create;
+        stats->zop_create_oks += thread_stats[ii].zop_create_oks;
         /* attribute command stats */
         stats->cmd_getattr += thread_stats[ii].cmd_getattr;
         stats->cmd_setattr += thread_stats[ii].cmd_setattr;

@@ -658,6 +658,18 @@ Demo_btree_elem_smget(ENGINE_HANDLE* handle, const void* cookie,
 #endif
 
 /*
+ * ZSet Collection API
+ */
+
+static ENGINE_ERROR_CODE
+Demo_zset_struct_create(ENGINE_HANDLE* handle, const void* cookie,
+                        const void* key, const int nkey, item_attr *attrp,
+                        uint16_t vbucket)
+{
+    return ENGINE_ENOTSUP;
+}
+
+/*
  * Item Attribute API
  */
 
@@ -886,6 +898,8 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
 #ifdef SUPPORT_BOP_SMGET
          .btree_elem_smget   = Demo_btree_elem_smget,
 #endif
+         /* ZSET Collection API */
+         .zset_struct_create = Demo_zset_struct_create,
          /* Attributes API */
          .getattr          = Demo_getattr,
          .setattr          = Demo_setattr,
