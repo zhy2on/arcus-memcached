@@ -889,6 +889,7 @@ static void conn_coll_eitem_free(conn *c)
 #endif
       /* zop */
       case OPERATION_ZOP_INSERT:
+      case OPERATION_ZOP_UPSERT:
         free(c->coll_eitem);
         break;
       default:
@@ -2856,7 +2857,8 @@ static void process_bop_smget_complete(conn *c)
 
 static void process_zop_insert_complete(conn *c)
 {
-    assert(c->coll_op == OPERATION_ZOP_INSERT);
+    assert(c->coll_op == OPERATION_ZOP_INSERT ||
+           c->coll_op == OPERATION_ZOP_UPSERT);
     assert(c->coll_eitem != NULL);
     value_item *member = (value_item *)c->coll_eitem;
 
@@ -2866,6 +2868,7 @@ static void process_zop_insert_complete(conn *c)
         eitem *elem;
         bool created;
         bool replaced;
+        bool replace_if_exist = (c->coll_op == OPERATION_ZOP_UPSERT ? true : false);
         ENGINE_ERROR_CODE ret;
 
         ret = mc_engine.v1->zset_elem_alloc(mc_engine.v0, c, c->coll_key, c->coll_nkey,
@@ -2878,7 +2881,7 @@ static void process_zop_insert_complete(conn *c)
             memcpy((void*)c->einfo.value, member->ptr, c->einfo.nbytes);
 
             ret = mc_engine.v1->zset_elem_insert(mc_engine.v0, c, c->coll_key, c->coll_nkey,
-                                                 elem, false, UPDATE_COND_NONE, c->coll_attrp,
+                                                 elem, replace_if_exist, c->coll_cond, c->coll_attrp,
                                                  &replaced, &created, 0);
             CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
             if (ret != ENGINE_SUCCESS) {
@@ -2889,8 +2892,12 @@ static void process_zop_insert_complete(conn *c)
         switch (ret) {
         case ENGINE_SUCCESS:
             STATS_HITS(c, zop_insert, c->coll_key, c->coll_nkey);
-            if (created) out_string(c, "CREATED_STORED");
-            else         out_string(c, "STORED");
+            if (replaced) {
+                out_string(c, "REPLACED");
+            } else {
+                if (created) out_string(c, "CREATED_STORED");
+                else         out_string(c, "STORED");
+            }
             break;
         case ENGINE_KEY_ENOENT:
             STATS_MISSES(c, zop_insert, c->coll_key, c->coll_nkey);
@@ -2901,6 +2908,7 @@ static void process_zop_insert_complete(conn *c)
             if (ret == ENGINE_EBADTYPE)          out_string(c, "TYPE_MISMATCH");
             else if (ret == ENGINE_EOVERFLOW)    out_string(c, "OVERFLOWED");
             else if (ret == ENGINE_ELEM_EEXISTS) out_string(c, "ELEMENT_EXISTS");
+            else if (ret == ENGINE_NOT_STORED)   out_string(c, "NOT_STORED");
             else if (ret == ENGINE_PREFIX_ENAME) out_string(c, "CLIENT_ERROR invalid prefix name");
             else if (ret == ENGINE_ENOMEM)       out_string(c, "SERVER_ERROR out of memory");
             else handle_unexpected_errorcode_ascii(c, __func__, ret);
@@ -3293,7 +3301,8 @@ static void complete_update_ascii(conn *c)
         else if (c->coll_op == OPERATION_BOP_INSERT ||
                  c->coll_op == OPERATION_BOP_UPSERT) process_bop_insert_complete(c);
         else if (c->coll_op == OPERATION_BOP_UPDATE) process_bop_update_complete(c);
-        else if (c->coll_op == OPERATION_ZOP_INSERT) process_zop_insert_complete(c);
+        else if (c->coll_op == OPERATION_ZOP_INSERT ||
+                 c->coll_op == OPERATION_ZOP_UPSERT) process_zop_insert_complete(c);
 #ifdef SUPPORT_BOP_MGET
         else if (c->coll_op == OPERATION_BOP_MGET) process_bop_mget_complete(c);
 #endif
@@ -9817,6 +9826,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         out_string(c,
         "\t" "zop create <key> <attributes> [noreply]\\r\\n" "\n"
         "\t" "zop insert <key> <score> [<eflag>] <bytes> [create <attributes>] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
+        "\t" "zop upsert <key> <score> [<eflag>] <bytes> [gt|lt] [create <attributes>] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
         "\n"
         "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
         );
@@ -13328,8 +13338,10 @@ static void process_bop_command(conn *c, token_t *tokens, const size_t ntokens)
 
 /* The member is stored without "\r\n", so read the data line into a buffer
  * and copy it to the element in process_zop_insert_complete(). */
-static void process_zop_prepare_nread(conn *c, const int vlen)
+static void process_zop_prepare_nread(conn *c, int cmd, const int vlen)
 {
+    assert(cmd == (int)OPERATION_ZOP_INSERT ||
+           cmd == (int)OPERATION_ZOP_UPSERT);
     value_item *member = NULL;
     ENGINE_ERROR_CODE ret = ENGINE_SUCCESS;
 
@@ -13347,7 +13359,7 @@ static void process_zop_prepare_nread(conn *c, const int vlen)
         c->rltotal = 0;
         c->coll_eitem  = (void *)member;
         c->coll_ecount = 1;
-        c->coll_op     = OPERATION_ZOP_INSERT;
+        c->coll_op     = cmd; /* OPERATION_ZOP_INSERT | OPERATION_ZOP_UPSERT */
         conn_set_state(c, conn_nread);
     } else {
         STATS_CMD_NOKEY(c, zop_insert);
@@ -13395,8 +13407,9 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
     char *subcommand;
     char *key;
     size_t nkey;
+    int subcommid;
 
-    CHECK_NTOKENS(ntokens, 6, 14);
+    CHECK_NTOKENS(ntokens, 6, 15);
 
     nkey = tokens[ZOP_KEY_TOKEN].length;
     if (nkey > KEY_MAX_LENGTH) {
@@ -13417,11 +13430,12 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
 
     subcommand = tokens[SUBCOMMAND_TOKEN].value;
 
-    if (strcmp(subcommand, "insert") == 0) {
+    if ((strcmp(subcommand, "insert") == 0 && (subcommid = (int)OPERATION_ZOP_INSERT)) ||
+        (strcmp(subcommand, "upsert") == 0 && (subcommid = (int)OPERATION_ZOP_UPSERT))) {
         int32_t vlen;
         int     neflag;
 
-        CHECK_NTOKENS(ntokens, 6, 14);
+        CHECK_NTOKENS(ntokens, 6, 15);
 
         set_pipe_noreply_maybe(c, tokens, ntokens);
 
@@ -13453,6 +13467,18 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
         vlen += 2;
 
         int post_ntokens = 1 + (c->noreply ? 1 : 0);
+
+        c->coll_cond = UPDATE_COND_NONE;
+        if (subcommid == (int)OPERATION_ZOP_UPSERT && read_ntokens < ntokens - post_ntokens) {
+            if (strcmp(tokens[read_ntokens].value, "gt") == 0) {
+                c->coll_cond = UPDATE_COND_GT;
+                read_ntokens++;
+            } else if (strcmp(tokens[read_ntokens].value, "lt") == 0) {
+                c->coll_cond = UPDATE_COND_LT;
+                read_ntokens++;
+            }
+        }
+
         int rest_ntokens = ntokens - read_ntokens - post_ntokens;
 
         if (rest_ntokens >= 3) {
@@ -13474,7 +13500,7 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
         }
 
         if (check_and_handle_pipe_state(c)) {
-            process_zop_prepare_nread(c, vlen);
+            process_zop_prepare_nread(c, subcommid, vlen);
         } else { /* pipe error */
             c->sbytes = vlen;
             conn_set_state(c, conn_swallow);

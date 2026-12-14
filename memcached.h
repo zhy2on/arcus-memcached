@@ -357,6 +357,7 @@ struct conn {
     uint64_t     coll_score;   /* score in zset collection */
     uint8_t      coll_eflag[MAX_EFLAG_LENG]; /* eflag in zset collection */
     uint8_t      coll_neflag;  /* eflag length in zset collection */
+    ENGINE_UPDATE_COND coll_cond; /* score update condition in zset collection */
 
     /* data for the nread state */
 
