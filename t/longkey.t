@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 use strict;
-use Test::More tests => 2846;
+use Test::More tests => 2946;
 use FindBin qw($Bin);
 use lib "$Bin/lib";
 use MemcachedTest;
@@ -215,7 +215,18 @@ sub assert_collection_test {
         #           "field_1,field_2,filed_3", "mop_data_1,mop_data_2,mop_data_3", "END");
         #getattr_is($sock, "$keystr count", "count=3");
     }
-    for ($kcnt = 0; $kcnt < 40; $kcnt += 1) {
+    for ($kcnt = 40; $kcnt < 50; $kcnt += 1) {
+        $keystr = $keyarr[$kcnt];
+        $cmd = "zop create $keystr 0 0 0"; $rst = "CREATED";
+        mem_cmd_is($sock, $cmd, "", $rst);
+        $cmd = "zop insert $keystr 1 10"; $val="zop_data_1"; $rst = "STORED";
+        mem_cmd_is($sock, $cmd, $val, $rst);
+        $cmd = "zop insert $keystr 2 10"; $val="zop_data_2"; $rst = "STORED";
+        mem_cmd_is($sock, $cmd, $val, $rst);
+        $cmd = "zop insert $keystr 3 10"; $val="zop_data_3"; $rst = "STORED";
+        mem_cmd_is($sock, $cmd, $val, $rst);
+    }
+    for ($kcnt = 0; $kcnt < 50; $kcnt += 1) {
         $keystr = $keyarr[$kcnt];
         $cmd = "delete $keystr"; $rst = "DELETED";
         mem_cmd_is($sock, $cmd, "", $rst);
