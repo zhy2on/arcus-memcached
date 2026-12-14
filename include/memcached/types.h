@@ -151,7 +151,8 @@ extern "C" {
 
         /* zset operation */
         OPERATION_ZOP_CREATE = 0x90, /**< ZSet operation with create structure semantics */
-        OPERATION_ZOP_INSERT         /**< ZSet operation with insert element semantics */
+        OPERATION_ZOP_INSERT,        /**< ZSet operation with insert element semantics */
+        OPERATION_ZOP_UPSERT         /**< ZSet operation with upsert element semantics */
     } ENGINE_COLL_OPERATION;
 
     /* item type */

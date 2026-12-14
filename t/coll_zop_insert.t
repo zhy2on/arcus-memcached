@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 use strict;
-use Test::More tests => 29;
+use Test::More tests => 30;
 use FindBin qw($Bin);
 use lib "$Bin/lib";
 use MemcachedTest;
@@ -54,6 +54,8 @@ member
 zop insert zkey1 10 0x0202020202020202020202020202020202020202020202020202020202020202 6
 member
 zop insert zkey1 10 6 create 11 0 0 smallest_trim
+member
+zop insert zkey1 10 6 gt
 member
 
 delete kvkey
@@ -124,6 +126,8 @@ mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "zop insert zkey1 10 0x0202020202020202020202020202020202020202020202020202020202020202 6"; $rst = "CLIENT_ERROR bad command line format";
 mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "zop insert zkey1 10 6 create 11 0 0 smallest_trim"; $rst = "CLIENT_ERROR bad command line format";
+mem_cmd_is($sock, $cmd, "", $rst);
+$cmd = "zop insert zkey1 10 6 gt"; $rst = "CLIENT_ERROR bad command line format";
 mem_cmd_is($sock, $cmd, "", $rst);
 $cmd = "getattr zkey1 count"; $rst = "ATTR count=7\nEND";
 mem_cmd_is($sock, $cmd, "", $rst);
