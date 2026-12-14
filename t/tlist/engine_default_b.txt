@@ -51,6 +51,7 @@
 ./t/coll_readable_attr.t
 ./t/coll_sop_segfault_p012611.t
 ./t/coll_sop_unittest.t
+./t/coll_zop_insert.t
 ./t/daemonize.t
 ./t/dash-M.t
 ./t/evictions.t

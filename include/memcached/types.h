@@ -147,7 +147,11 @@ extern "C" {
         // SUPPORT_BOP_MGET
         OPERATION_BOP_MGET,          /**< B+tree operation with mget(multiple get) element semantics */
         // SUPPORT_BOP_SMGET
-        OPERATION_BOP_SMGET          /**< B+tree operation with smget(sort-merge get) element semantics */
+        OPERATION_BOP_SMGET,         /**< B+tree operation with smget(sort-merge get) element semantics */
+
+        /* zset operation */
+        OPERATION_ZOP_CREATE = 0x90, /**< ZSet operation with create structure semantics */
+        OPERATION_ZOP_INSERT         /**< ZSet operation with insert element semantics */
     } ENGINE_COLL_OPERATION;
 
     /* item type */

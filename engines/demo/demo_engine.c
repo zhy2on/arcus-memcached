@@ -669,6 +669,30 @@ Demo_zset_struct_create(ENGINE_HANDLE* handle, const void* cookie,
     return ENGINE_ENOTSUP;
 }
 
+static ENGINE_ERROR_CODE
+Demo_zset_elem_alloc(ENGINE_HANDLE* handle, const void* cookie,
+                     const void* key, const int nkey,
+                     const size_t neflag, const size_t nbytes, eitem** eitem)
+{
+    return ENGINE_ENOTSUP;
+}
+
+static void
+Demo_zset_elem_free(ENGINE_HANDLE* handle, const void *cookie, eitem *eitem)
+{
+    return;
+}
+
+static ENGINE_ERROR_CODE
+Demo_zset_elem_insert(ENGINE_HANDLE* handle, const void* cookie,
+                      const void* key, const int nkey,
+                      eitem *eitem, const bool replace_if_exist,
+                      ENGINE_UPDATE_COND cond, item_attr *attrp,
+                      bool *replaced, bool *created, uint16_t vbucket)
+{
+    return ENGINE_ENOTSUP;
+}
+
 /*
  * Item Attribute API
  */
@@ -900,6 +924,9 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
 #endif
          /* ZSET Collection API */
          .zset_struct_create = Demo_zset_struct_create,
+         .zset_elem_alloc    = Demo_zset_elem_alloc,
+         .zset_elem_free     = Demo_zset_elem_free,
+         .zset_elem_insert   = Demo_zset_elem_insert,
          /* Attributes API */
          .getattr          = Demo_getattr,
          .setattr          = Demo_setattr,

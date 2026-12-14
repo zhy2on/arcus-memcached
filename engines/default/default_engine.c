@@ -1166,6 +1166,51 @@ default_zset_struct_create(ENGINE_HANDLE* handle, const void* cookie,
     return ret;
 }
 
+static ENGINE_ERROR_CODE
+default_zset_elem_alloc(ENGINE_HANDLE* handle, const void* cookie,
+                        const void* key, const int nkey,
+                        const size_t neflag, const size_t nbytes, eitem** eitem)
+{
+    zset_elem_item *elem;
+    ENGINE_ERROR_CODE ret = ENGINE_EINVAL; // See ACTION_AFTER_WRITE()
+
+    ACTION_BEFORE_WRITE(cookie, key, nkey);
+    elem = zset_elem_alloc(neflag, nbytes);
+    ACTION_AFTER_WRITE(cookie, get_handle(handle), ret);
+    if (elem != NULL) {
+        *eitem = elem;
+        ret = ENGINE_SUCCESS;
+    } else {
+        ret = ENGINE_ENOMEM;
+    }
+    return ret;
+}
+
+static void
+default_zset_elem_free(ENGINE_HANDLE* handle, const void *cookie, eitem *eitem)
+{
+    zset_elem_free((zset_elem_item*)eitem);
+}
+
+static ENGINE_ERROR_CODE
+default_zset_elem_insert(ENGINE_HANDLE* handle, const void* cookie,
+                         const void* key, const int nkey,
+                         eitem *eitem, const bool replace_if_exist,
+                         ENGINE_UPDATE_COND cond, item_attr *attrp,
+                         bool *replaced, bool *created, uint16_t vbucket)
+{
+    struct default_engine* engine = get_handle(handle);
+    ENGINE_ERROR_CODE ret;
+    VBUCKET_GUARD(engine, vbucket);
+
+    ACTION_BEFORE_WRITE(cookie, key, nkey);
+    ret = zset_elem_insert(key, nkey, (zset_elem_item *)eitem,
+                           replace_if_exist, cond, attrp,
+                           replaced, created, cookie);
+    ACTION_AFTER_WRITE(cookie, engine, ret);
+    return ret;
+}
+
 /*
  * Item Attribute API
  */
@@ -2013,6 +2058,23 @@ get_elem_info(ENGINE_HANDLE *handle, const void *cookie,
         }
         elem_info->addnl = NULL;
     }
+    else if (type == ITEM_TYPE_ZSET) {
+        zset_elem_item *elem = (zset_elem_item*)eitem;
+        elem_info->nscore = 0; /* the score is always uint64 */
+        elem_info->neflag = elem->neflag;
+        elem_info->nbytes = elem->nbytes;
+        elem_info->nvalue = elem->nbytes;
+        elem_info->naddnl = 0;
+        elem_info->score = elem->data;
+        if (elem->neflag > 0) {
+            elem_info->eflag = elem->data + sizeof(uint64_t);
+            elem_info->value = (const char*)elem_info->eflag + elem->neflag;
+        } else {
+            elem_info->eflag = NULL;
+            elem_info->value = (const char*)elem->data + sizeof(uint64_t);
+        }
+        elem_info->addnl = NULL;
+    }
 }
 
 ENGINE_ERROR_CODE
@@ -2102,6 +2164,9 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
 #endif
          /* ZSET Collection API */
          .zset_struct_create = default_zset_struct_create,
+         .zset_elem_alloc    = default_zset_elem_alloc,
+         .zset_elem_free     = default_zset_elem_free,
+         .zset_elem_insert   = default_zset_elem_insert,
          /* Attributes API */
          .getattr          = default_getattr,
          .setattr          = default_setattr,

@@ -601,6 +601,20 @@ extern "C" {
                                                 const void* key, const int nkey,
                                                 item_attr *attrp, uint16_t vbucket);
 
+        ENGINE_ERROR_CODE (*zset_elem_alloc)(ENGINE_HANDLE* handle, const void* cookie,
+                                             const void* key, const int nkey,
+                                             const size_t neflag, const size_t nbytes,
+                                             eitem** eitem);
+
+        void (*zset_elem_free)(ENGINE_HANDLE* handle, const void *cookie, eitem *eitem);
+
+        ENGINE_ERROR_CODE (*zset_elem_insert)(ENGINE_HANDLE* handle, const void* cookie,
+                                              const void* key, const int nkey,
+                                              eitem *eitem, const bool replace_if_exist,
+                                              ENGINE_UPDATE_COND cond, item_attr *attrp,
+                                              bool *replaced, bool *created,
+                                              uint16_t vbucket);
+
         /*
          * ATTR Interface
          */

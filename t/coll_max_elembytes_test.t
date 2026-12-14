@@ -1,7 +1,7 @@
 #!/usr/bin/perl
 
 use strict;
-use Test::More tests => 19;
+use Test::More tests => 22;
 use FindBin qw($Bin);
 use lib "$Bin/lib";
 use MemcachedTest;
@@ -34,6 +34,8 @@ $cmd = "mop insert mkey1 0 $val16len create 11 0 0";
 mem_cmd_is($sock, $cmd, $val16, $rst);
 $cmd = "bop insert bkey1 0 $val16len create 11 0 0";
 mem_cmd_is($sock, $cmd, $val16, $rst);
+$cmd = "zop insert zkey1 0 $val16len create 11 0 0";
+mem_cmd_is($sock, $cmd, $val16, $rst);
 $rst = "CLIENT_ERROR too large value";
 $cmd = "lop insert lkey2 0 $val32len create 11 0 0";
 mem_cmd_is($sock, $cmd, $val32, $rst);
@@ -42,6 +44,8 @@ mem_cmd_is($sock, $cmd, $val32, $rst);
 $cmd = "mop insert mkey2 0 $val32len create 11 0 0";
 mem_cmd_is($sock, $cmd, $val32, $rst);
 $cmd = "bop insert bkey2 0 $val32len create 11 0 0";
+mem_cmd_is($sock, $cmd, $val32, $rst);
+$cmd = "zop insert zkey2 0 $val32len create 11 0 0";
 mem_cmd_is($sock, $cmd, $val32, $rst);
 
 $cmd = "config max_element_bytes $max32"; $rst = "END";
@@ -54,6 +58,8 @@ mem_cmd_is($sock, $cmd, $val32, $rst);
 $cmd = "mop insert mkey3 0 $val32len create 11 0 0";
 mem_cmd_is($sock, $cmd, $val32, $rst);
 $cmd = "bop insert bkey3 0 $val32len create 11 0 0";
+mem_cmd_is($sock, $cmd, $val32, $rst);
+$cmd = "zop insert zkey3 0 $val32len create 11 0 0";
 mem_cmd_is($sock, $cmd, $val32, $rst);
 
 $val16 = "";
