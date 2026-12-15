@@ -622,6 +622,14 @@ extern "C" {
                                               const eflag_update *eupdate,
                                               uint16_t vbucket);
 
+        ENGINE_ERROR_CODE (*zset_elem_arithmetic)(ENGINE_HANDLE* handle, const void* cookie,
+                                                  const void* key, const int nkey,
+                                                  const char *member, const uint32_t nbytes,
+                                                  const bool increment, const bool create,
+                                                  const double delta, const double initial,
+                                                  const eflag_t *eflagp, double *result,
+                                                  uint16_t vbucket);
+
         /*
          * ATTR Interface
          */

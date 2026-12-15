@@ -24,9 +24,11 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <time.h>
+#include <limits.h>
 #include <math.h>
 
 #include <memcached/util.h>
+#include "fpconv/fpconv.h"
 
 bool safe_strtoull(const char *str, uint64_t *out) {
     assert(out != NULL);
@@ -221,6 +223,27 @@ double mc_u64key_to_double(uint64_t u) {
     u = (u & 0x8000000000000000ULL) ? (u & ~0x8000000000000000ULL) : ~u;
     memcpy(&d, &u, sizeof(d));
     return d;
+}
+
+/* Convert a double into a string that is read back as the same double.
+ * Returns the string length.
+ */
+int mc_double_to_str(double d, char *buf) {
+    int len;
+
+    if (isinf(d)) {
+        /* infinity */
+        len = sprintf(buf, "%s", (d > 0 ? "inf" : "-inf"));
+    } else if (d >= (double)(-LLONG_MAX/2) && d <= (double)(LLONG_MAX/2) &&
+               d == (double)(long long)d) {
+        /* integer */
+        len = sprintf(buf, "%lld", (long long)d);
+    } else {
+        /* fraction or large value */
+        len = fpconv_dtoa(d, buf);
+        buf[len] = '\0';
+    }
+    return len;
 }
 
 #ifndef HAVE_HTONLL

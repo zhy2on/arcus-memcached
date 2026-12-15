@@ -46,6 +46,9 @@ MEMCACHED_PUBLIC_API bool string_pattern_match(const char *text, int text_len,
 MEMCACHED_PUBLIC_API uint64_t mc_double_to_u64key(double d);
 MEMCACHED_PUBLIC_API double   mc_u64key_to_double(uint64_t u);
 
+#define MAX_DOUBLE_STR_LENG 25 /* 24 characters + '\0' */
+MEMCACHED_PUBLIC_API int      mc_double_to_str(double d, char *buf);
+
 MEMCACHED_PUBLIC_API int64_t getnowdatetime_int(void);
 MEMCACHED_PUBLIC_API int     getnowdate_int(void);
 MEMCACHED_PUBLIC_API int     getnowtime_int(void);

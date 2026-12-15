@@ -704,6 +704,18 @@ Demo_zset_elem_update(ENGINE_HANDLE* handle, const void* cookie,
     return ENGINE_ENOTSUP;
 }
 
+static ENGINE_ERROR_CODE
+Demo_zset_elem_arithmetic(ENGINE_HANDLE* handle, const void* cookie,
+                          const void* key, const int nkey,
+                          const char *member, const uint32_t nbytes,
+                          const bool increment, const bool create,
+                          const double delta, const double initial,
+                          const eflag_t *eflagp,
+                          double *result, uint16_t vbucket)
+{
+    return ENGINE_ENOTSUP;
+}
+
 /*
  * Item Attribute API
  */
@@ -939,6 +951,7 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_elem_free     = Demo_zset_elem_free,
          .zset_elem_insert   = Demo_zset_elem_insert,
          .zset_elem_update   = Demo_zset_elem_update,
+         .zset_elem_arithmetic = Demo_zset_elem_arithmetic,
          /* Attributes API */
          .getattr          = Demo_getattr,
          .setattr          = Demo_setattr,

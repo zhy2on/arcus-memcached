@@ -62,6 +62,9 @@ libmcd_util_la_SOURCES= \
                         config_parser.c \
                         engine_loader.h engine_loader.c \
                         extension_loggers.c \
+                        fpconv/fpconv.c \
+                        fpconv/fpconv.h \
+                        fpconv/powers.h \
                         genhash.c \
                         genhash_int.h \
                         include/memcached/config_parser.h \
@@ -270,7 +273,7 @@ default_engine_dtrace.lo: $(default_engine_la_OBJECTS)
 
 SUBDIRS = doc
 DIST_DIRS = scripts
-EXTRA_DIST = doc scripts t memcached.spec memcached_dtrace.d m4/version.m4 rfc1321 deps
+EXTRA_DIST = doc scripts t memcached.spec memcached_dtrace.d m4/version.m4 rfc1321 fpconv deps
 
 MOSTLYCLEANFILES = *.gcov *.gcno *.gcda *.tcov
 

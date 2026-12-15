@@ -1229,6 +1229,26 @@ default_zset_elem_update(ENGINE_HANDLE* handle, const void* cookie,
     return ret;
 }
 
+static ENGINE_ERROR_CODE
+default_zset_elem_arithmetic(ENGINE_HANDLE* handle, const void* cookie,
+                             const void* key, const int nkey,
+                             const char *member, const uint32_t nbytes,
+                             const bool increment, const bool create,
+                             const double delta, const double initial,
+                             const eflag_t *eflagp,
+                             double *result, uint16_t vbucket)
+{
+    struct default_engine *engine = get_handle(handle);
+    ENGINE_ERROR_CODE ret;
+    VBUCKET_GUARD(engine, vbucket);
+
+    ACTION_BEFORE_WRITE(cookie, key, nkey);
+    ret = zset_elem_arithmetic(key, nkey, member, nbytes, increment, create,
+                               delta, initial, eflagp, result, cookie);
+    ACTION_AFTER_WRITE(cookie, engine, ret);
+    return ret;
+}
+
 /*
  * Item Attribute API
  */
@@ -2186,6 +2206,7 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_elem_free     = default_zset_elem_free,
          .zset_elem_insert   = default_zset_elem_insert,
          .zset_elem_update   = default_zset_elem_update,
+         .zset_elem_arithmetic = default_zset_elem_arithmetic,
          /* Attributes API */
          .getattr          = default_getattr,
          .setattr          = default_setattr,
