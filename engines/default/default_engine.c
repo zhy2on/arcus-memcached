@@ -1192,6 +1192,13 @@ default_zset_elem_free(ENGINE_HANDLE* handle, const void *cookie, eitem *eitem)
     zset_elem_free((zset_elem_item*)eitem);
 }
 
+static void
+default_zset_elem_release(ENGINE_HANDLE* handle, const void *cookie,
+                          eitem **eitem_array, const int eitem_count)
+{
+    zset_elem_release((zset_elem_item**)eitem_array, eitem_count);
+}
+
 static ENGINE_ERROR_CODE
 default_zset_elem_insert(ENGINE_HANDLE* handle, const void* cookie,
                          const void* key, const int nkey,
@@ -1246,6 +1253,26 @@ default_zset_elem_arithmetic(ENGINE_HANDLE* handle, const void* cookie,
     ret = zset_elem_arithmetic(key, nkey, member, nbytes, increment, create,
                                delta, initial, eflagp, result, cookie);
     ACTION_AFTER_WRITE(cookie, engine, ret);
+    return ret;
+}
+
+static ENGINE_ERROR_CODE
+default_zset_elem_get(ENGINE_HANDLE* handle, const void* cookie,
+                      const void* key, const int nkey,
+                      const char *member, const uint32_t nbytes,
+                      const bool delete, const bool drop_if_empty,
+                      eitem **elem, uint32_t *flags, bool *dropped,
+                      uint16_t vbucket)
+{
+    struct default_engine *engine = get_handle(handle);
+    ENGINE_ERROR_CODE ret;
+    VBUCKET_GUARD(engine, vbucket);
+
+    if (delete) ACTION_BEFORE_WRITE(cookie, key, nkey);
+    else        ACTION_BEFORE_READ(cookie, key, nkey);
+    ret = zset_elem_get(key, nkey, member, nbytes, delete, drop_if_empty,
+                        (zset_elem_item **)elem, flags, dropped, cookie);
+    if (delete) ACTION_AFTER_WRITE(cookie, engine, ret);
     return ret;
 }
 
@@ -2204,9 +2231,11 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_struct_create = default_zset_struct_create,
          .zset_elem_alloc    = default_zset_elem_alloc,
          .zset_elem_free     = default_zset_elem_free,
+         .zset_elem_release  = default_zset_elem_release,
          .zset_elem_insert   = default_zset_elem_insert,
          .zset_elem_update   = default_zset_elem_update,
          .zset_elem_arithmetic = default_zset_elem_arithmetic,
+         .zset_elem_get      = default_zset_elem_get,
          /* Attributes API */
          .getattr          = default_getattr,
          .setattr          = default_setattr,

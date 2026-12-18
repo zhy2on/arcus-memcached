@@ -683,6 +683,13 @@ Demo_zset_elem_free(ENGINE_HANDLE* handle, const void *cookie, eitem *eitem)
     return;
 }
 
+static void
+Demo_zset_elem_release(ENGINE_HANDLE* handle, const void *cookie,
+                       eitem **eitem_array, const int eitem_count)
+{
+    return;
+}
+
 static ENGINE_ERROR_CODE
 Demo_zset_elem_insert(ENGINE_HANDLE* handle, const void* cookie,
                       const void* key, const int nkey,
@@ -712,6 +719,17 @@ Demo_zset_elem_arithmetic(ENGINE_HANDLE* handle, const void* cookie,
                           const double delta, const double initial,
                           const eflag_t *eflagp,
                           double *result, uint16_t vbucket)
+{
+    return ENGINE_ENOTSUP;
+}
+
+static ENGINE_ERROR_CODE
+Demo_zset_elem_get(ENGINE_HANDLE* handle, const void* cookie,
+                   const void* key, const int nkey,
+                   const char *member, const uint32_t nbytes,
+                   const bool delete, const bool drop_if_empty,
+                   eitem **elem, uint32_t *flags, bool *dropped,
+                   uint16_t vbucket)
 {
     return ENGINE_ENOTSUP;
 }
@@ -949,9 +967,11 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_struct_create = Demo_zset_struct_create,
          .zset_elem_alloc    = Demo_zset_elem_alloc,
          .zset_elem_free     = Demo_zset_elem_free,
+         .zset_elem_release  = Demo_zset_elem_release,
          .zset_elem_insert   = Demo_zset_elem_insert,
          .zset_elem_update   = Demo_zset_elem_update,
          .zset_elem_arithmetic = Demo_zset_elem_arithmetic,
+         .zset_elem_get      = Demo_zset_elem_get,
          /* Attributes API */
          .getattr          = Demo_getattr,
          .setattr          = Demo_setattr,

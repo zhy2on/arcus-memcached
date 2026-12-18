@@ -61,7 +61,8 @@
 #define TK_ZOPS(C)  C(zop_create_oks) C(zop_insert_hits) C(zop_insert_misses) \
                     C(zop_update_elem_hits) C(zop_update_none_hits) C(zop_update_misses) \
                     C(zop_incr_elem_hits) C(zop_incr_none_hits) C(zop_incr_misses) \
-                    C(zop_decr_elem_hits) C(zop_decr_none_hits) C(zop_decr_misses)
+                    C(zop_decr_elem_hits) C(zop_decr_none_hits) C(zop_decr_misses) \
+                    C(zop_get_elem_hits) C(zop_get_none_hits) C(zop_get_misses)
 
 /* A list of attribute operations */
 #define TK_AOPS(C)  C(getattr_hits) C(getattr_misses) C(setattr_hits) C(setattr_misses)

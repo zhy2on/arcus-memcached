@@ -55,6 +55,7 @@
 ./t/coll_zop_upsert.t
 ./t/coll_zop_update.t
 ./t/coll_zop_incrdecr.t
+./t/coll_zop_get.t
 ./t/daemonize.t
 ./t/dash-M.t
 ./t/evictions.t

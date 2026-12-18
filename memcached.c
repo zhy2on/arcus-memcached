@@ -886,6 +886,16 @@ static void conn_coll_eitem_free(conn *c)
       case OPERATION_ZOP_DECR:
         free(c->coll_eitem);
         break;
+      case OPERATION_ZOP_GET:
+        if (c->coll_resps != NULL) {
+            /* release the element got for the response */
+            mc_engine.v1->zset_elem_release(mc_engine.v0, c, (eitem **)&c->coll_eitem, 1);
+            free(c->coll_resps); c->coll_resps = NULL;
+        } else {
+            /* free the member read for the request */
+            free(c->coll_eitem);
+        }
+        break;
       default:
         assert(0); /* This case must not happen */
     }
@@ -3033,6 +3043,144 @@ static void process_zop_arithmetic_complete(conn *c)
     c->coll_eitem = NULL;
 }
 
+static int make_zop_elem_response(char *bufptr, eitem_info *einfo)
+{
+    char *tmpptr = bufptr;
+    uint64_t score;
+
+    /* score */
+    memcpy(&score, einfo->score, sizeof(uint64_t));
+    tmpptr += mc_double_to_str(mc_u64key_to_double(score), tmpptr);
+    /* eflag */
+    if (einfo->neflag > 0) {
+        memcpy(tmpptr, " 0x", 3); tmpptr += 3;
+        safe_hexatostr(einfo->eflag, einfo->neflag, tmpptr);
+        tmpptr += strlen(tmpptr);
+    }
+    /* nbytes */
+    sprintf(tmpptr, " %u ", einfo->nbytes);
+    tmpptr += strlen(tmpptr);
+
+    return (int)(tmpptr - bufptr);
+}
+
+static ENGINE_ERROR_CODE
+out_zop_get_response(conn *c, bool delete, eitem *elem, uint32_t flags, bool dropped)
+{
+    int      bufsize;
+    int      resplen;
+    char    *respbuf; /* response string buffer */
+    char    *respptr;
+    ENGINE_ERROR_CODE ret = ENGINE_SUCCESS;
+
+    do {
+        /* allocate response string buffer */
+        bufsize = ((2*UINT32_STR_LENG) + 30) /* response head and tail size */
+                + (MAX_DOUBLE_STR_LENG + (MAX_EFLAG_LENG*2+3) + UINT32_STR_LENG+3); /* response body size */
+        respbuf = (char*)malloc(bufsize);
+        if (respbuf == NULL) {
+            ret = ENGINE_ENOMEM; break;
+        }
+        respptr = respbuf;
+
+        /* make response head */
+        sprintf(respptr, "VALUE %u 1\r\n", htonl(flags));
+        if (add_iov(c, respptr, strlen(respptr)) != 0) {
+            ret = ENGINE_ENOMEM; break;
+        }
+        respptr += strlen(respptr);
+
+        /* make response body */
+        mc_engine.v1->get_elem_info(mc_engine.v0, c, ITEM_TYPE_ZSET, elem, &c->einfo);
+        resplen = make_zop_elem_response(respptr, &c->einfo);
+        if ((add_iov(c, respptr, resplen) != 0) ||
+            (add_iov_einfo_ascii(c, &c->einfo) != 0) ||
+            (add_iov(c, "\r\n", 2) != 0)) /* the member is stored without "\r\n" */
+        {
+            ret = ENGINE_ENOMEM; break;
+        }
+        respptr += resplen;
+
+        /* make response tail */
+        if (delete) {
+            sprintf(respptr, "%s\r\n", (dropped ? "DELETED_DROPPED" : "DELETED"));
+        } else {
+            sprintf(respptr, "END\r\n");
+        }
+        if (add_iov(c, respptr, strlen(respptr)) != 0) {
+            ret = ENGINE_ENOMEM; break;
+        }
+    } while(0);
+
+    if (ret == ENGINE_SUCCESS) {
+        c->coll_eitem  = elem;
+        c->coll_ecount = 1;
+        c->coll_resps  = respbuf;
+        c->coll_op     = OPERATION_ZOP_GET;
+        conn_set_state(c, conn_mwrite);
+        c->msgcurr     = 0;
+    } else { /* ENGINE_ENOMEM */
+        mc_engine.v1->zset_elem_release(mc_engine.v0, c, &elem, 1);
+        if (respbuf)
+            free(respbuf);
+    }
+    return ret;
+}
+
+static void process_zop_get_complete(conn *c)
+{
+    assert(c->coll_op == OPERATION_ZOP_GET);
+    assert(c->coll_eitem != NULL);
+    value_item *member = (value_item *)c->coll_eitem;
+    eitem   *elem;
+    uint32_t flags;
+    bool     dropped;
+    bool delete = c->coll_delete;
+    bool drop_if_empty = c->coll_drop;
+    ENGINE_ERROR_CODE ret;
+
+    if (strncmp(&member->ptr[member->len-2], "\r\n", 2) != 0) {
+        ret = ENGINE_EBADVALUE;
+    } else {
+        ret = mc_engine.v1->zset_elem_get(mc_engine.v0, c, c->coll_key, c->coll_nkey,
+                                          member->ptr, member->len-2, delete, drop_if_empty,
+                                          &elem, &flags, &dropped, 0);
+        CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+    }
+
+    /* free the member, since coll_eitem field is to be used by the response */
+    free(c->coll_eitem);
+    c->coll_eitem = NULL;
+
+    switch (ret) {
+    case ENGINE_SUCCESS:
+        ret = out_zop_get_response(c, delete, elem, flags, dropped);
+        if (ret == ENGINE_SUCCESS) {
+            STATS_ELEM_HITS(c, zop_get, c->coll_key, c->coll_nkey);
+        } else {
+            STATS_CMD_NOKEY(c, zop_get);
+            out_string(c, "SERVER_ERROR out of memory writing get response");
+        }
+        break;
+    case ENGINE_ELEM_ENOENT:
+        STATS_NONE_HITS(c, zop_get, c->coll_key, c->coll_nkey);
+        out_string(c, "NOT_FOUND_ELEMENT");
+        break;
+    case ENGINE_KEY_ENOENT:
+    case ENGINE_UNREADABLE:
+        STATS_MISSES(c, zop_get, c->coll_key, c->coll_nkey);
+        if (ret == ENGINE_KEY_ENOENT) out_string(c, "NOT_FOUND");
+        else                          out_string(c, "UNREADABLE");
+        break;
+    default:
+        STATS_CMD_NOKEY(c, zop_get);
+        if (ret == ENGINE_EBADTYPE)       out_string(c, "TYPE_MISMATCH");
+        else if (ret == ENGINE_EBADVALUE) out_string(c, "CLIENT_ERROR bad data chunk");
+        else if (ret == ENGINE_ENOMEM)    out_string(c, "SERVER_ERROR out of memory");
+        else handle_unexpected_errorcode_ascii(c, __func__, ret);
+    }
+}
+
 /**
  * Get a suffix buffer and insert it into the list of used suffix buffers
  * @param c the connection object
@@ -3420,6 +3568,7 @@ static void complete_update_ascii(conn *c)
         else if (c->coll_op == OPERATION_ZOP_UPDATE) process_zop_update_complete(c);
         else if (c->coll_op == OPERATION_ZOP_INCR ||
                  c->coll_op == OPERATION_ZOP_DECR) process_zop_arithmetic_complete(c);
+        else if (c->coll_op == OPERATION_ZOP_GET) process_zop_get_complete(c);
 #ifdef SUPPORT_BOP_MGET
         else if (c->coll_op == OPERATION_BOP_MGET) process_bop_mget_complete(c);
 #endif
@@ -8259,6 +8408,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("cmd_zop_update", "%"PRIu64, thread_stats.cmd_zop_update);
     APPEND_STAT("cmd_zop_incr", "%"PRIu64, thread_stats.cmd_zop_incr);
     APPEND_STAT("cmd_zop_decr", "%"PRIu64, thread_stats.cmd_zop_decr);
+    APPEND_STAT("cmd_zop_get", "%"PRIu64, thread_stats.cmd_zop_get);
     APPEND_STAT("cmd_getattr", "%"PRIu64, thread_stats.cmd_getattr);
     APPEND_STAT("cmd_setattr", "%"PRIu64, thread_stats.cmd_setattr);
     APPEND_STAT("get_hits", "%"PRIu64, thread_stats.get_hits);
@@ -8352,6 +8502,9 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("zop_decr_elem_hits", "%"PRIu64, thread_stats.zop_decr_elem_hits);
     APPEND_STAT("zop_decr_none_hits", "%"PRIu64, thread_stats.zop_decr_none_hits);
     APPEND_STAT("zop_decr_misses", "%"PRIu64, thread_stats.zop_decr_misses);
+    APPEND_STAT("zop_get_elem_hits", "%"PRIu64, thread_stats.zop_get_elem_hits);
+    APPEND_STAT("zop_get_none_hits", "%"PRIu64, thread_stats.zop_get_none_hits);
+    APPEND_STAT("zop_get_misses", "%"PRIu64, thread_stats.zop_get_misses);
     APPEND_STAT("getattr_misses", "%"PRIu64, thread_stats.getattr_misses);
     APPEND_STAT("getattr_hits", "%"PRIu64, thread_stats.getattr_hits);
     APPEND_STAT("setattr_misses", "%"PRIu64, thread_stats.setattr_misses);
@@ -9958,6 +10111,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "zop upsert <key> <score> [<eflag>] <bytes> [gt|lt] [create <attributes>] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
         "\t" "zop update <key> <score>|- [<eflag_update>] <bytes> [gt|lt] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
         "\t" "zop incr|decr <key> <bytes> <delta> [<initial> [<eflag>]] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
+        "\t" "zop get <key> <bytes> [delete|drop]\\r\\n<member>\\r\\n" "\n"
         "\n"
         "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
         "\t" "* <eflag_update> : [<offset> <bitwop>] <value>" "\n"
@@ -13477,7 +13631,8 @@ static void process_zop_prepare_nread(conn *c, int cmd, const int vlen)
            cmd == (int)OPERATION_ZOP_UPSERT ||
            cmd == (int)OPERATION_ZOP_UPDATE ||
            cmd == (int)OPERATION_ZOP_INCR ||
-           cmd == (int)OPERATION_ZOP_DECR);
+           cmd == (int)OPERATION_ZOP_DECR ||
+           cmd == (int)OPERATION_ZOP_GET);
     value_item *member = NULL;
     ENGINE_ERROR_CODE ret = ENGINE_SUCCESS;
 
@@ -13504,6 +13659,8 @@ static void process_zop_prepare_nread(conn *c, int cmd, const int vlen)
             STATS_CMD_NOKEY(c, zop_incr);
         } else if (cmd == (int)OPERATION_ZOP_DECR) {
             STATS_CMD_NOKEY(c, zop_decr);
+        } else if (cmd == (int)OPERATION_ZOP_GET) {
+            STATS_CMD_NOKEY(c, zop_get);
         } else {
             STATS_CMD_NOKEY(c, zop_insert);
         }
@@ -13553,7 +13710,7 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
     size_t nkey;
     int subcommid;
 
-    CHECK_NTOKENS(ntokens, 6, 15);
+    CHECK_NTOKENS(ntokens, 5, 15);
 
     nkey = tokens[ZOP_KEY_TOKEN].length;
     if (nkey > KEY_MAX_LENGTH) {
@@ -13794,6 +13951,39 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
             c->sbytes = vlen;
             conn_set_state(c, conn_swallow);
         }
+    }
+    else if (strcmp(subcommand, "get") == 0) {
+        int32_t vlen;
+        bool delete = false;
+        bool drop_if_empty = false;
+
+        CHECK_NTOKENS(ntokens, 5, 6);
+
+        if ((! safe_strtol(tokens[ZOP_KEY_TOKEN+1].value, &vlen)) ||
+            (vlen < 0 || vlen > (INT_MAX-2))) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+        vlen += 2;
+
+        if (ntokens == 6) {
+            if (strcmp(tokens[ZOP_KEY_TOKEN+2].value, "delete") == 0) {
+                delete = true;
+            } else if (strcmp(tokens[ZOP_KEY_TOKEN+2].value, "drop") == 0) {
+                delete = true;
+                drop_if_empty = true;
+            } else {
+                print_invalid_command(c, tokens, ntokens);
+                out_string(c, "CLIENT_ERROR bad command line format");
+                return;
+            }
+        }
+
+        c->coll_delete = delete;
+        c->coll_drop = drop_if_empty;
+
+        process_zop_prepare_nread(c, (int)OPERATION_ZOP_GET, vlen);
     }
     else if (strcmp(subcommand, "create") == 0) {
         CHECK_NTOKENS(ntokens, 6, 10);

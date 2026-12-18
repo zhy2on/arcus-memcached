@@ -608,6 +608,9 @@ extern "C" {
 
         void (*zset_elem_free)(ENGINE_HANDLE* handle, const void *cookie, eitem *eitem);
 
+        void (*zset_elem_release)(ENGINE_HANDLE* handle, const void *cookie,
+                                  eitem **eitem_array, const int eitem_count);
+
         ENGINE_ERROR_CODE (*zset_elem_insert)(ENGINE_HANDLE* handle, const void* cookie,
                                               const void* key, const int nkey,
                                               eitem *eitem, const bool replace_if_exist,
@@ -629,6 +632,13 @@ extern "C" {
                                                   const double delta, const double initial,
                                                   const eflag_t *eflagp, double *result,
                                                   uint16_t vbucket);
+
+        ENGINE_ERROR_CODE (*zset_elem_get)(ENGINE_HANDLE* handle, const void* cookie,
+                                           const void* key, const int nkey,
+                                           const char *member, const uint32_t nbytes,
+                                           const bool delete, const bool drop_if_empty,
+                                           eitem **elem, uint32_t *flags, bool *dropped,
+                                           uint16_t vbucket);
 
         /*
          * ATTR Interface

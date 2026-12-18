@@ -789,6 +789,7 @@ void threadlocal_stats_clear(struct thread_stats *stats)
     stats->cmd_zop_update = 0;
     stats->cmd_zop_incr = 0;
     stats->cmd_zop_decr = 0;
+    stats->cmd_zop_get = 0;
     stats->zop_create_oks = 0;
     stats->zop_insert_hits = 0;
     stats->zop_insert_misses = 0;
@@ -801,6 +802,9 @@ void threadlocal_stats_clear(struct thread_stats *stats)
     stats->zop_decr_elem_hits = 0;
     stats->zop_decr_none_hits = 0;
     stats->zop_decr_misses = 0;
+    stats->zop_get_elem_hits = 0;
+    stats->zop_get_none_hits = 0;
+    stats->zop_get_misses = 0;
     /* attribute command stats */
     stats->cmd_getattr = 0;
     stats->cmd_setattr = 0;
@@ -981,6 +985,7 @@ void threadlocal_stats_aggregate(struct thread_stats *thread_stats, struct threa
         stats->cmd_zop_update += thread_stats[ii].cmd_zop_update;
         stats->cmd_zop_incr += thread_stats[ii].cmd_zop_incr;
         stats->cmd_zop_decr += thread_stats[ii].cmd_zop_decr;
+        stats->cmd_zop_get += thread_stats[ii].cmd_zop_get;
         stats->zop_create_oks += thread_stats[ii].zop_create_oks;
         stats->zop_insert_hits += thread_stats[ii].zop_insert_hits;
         stats->zop_insert_misses += thread_stats[ii].zop_insert_misses;
@@ -993,6 +998,9 @@ void threadlocal_stats_aggregate(struct thread_stats *thread_stats, struct threa
         stats->zop_decr_elem_hits += thread_stats[ii].zop_decr_elem_hits;
         stats->zop_decr_none_hits += thread_stats[ii].zop_decr_none_hits;
         stats->zop_decr_misses += thread_stats[ii].zop_decr_misses;
+        stats->zop_get_elem_hits += thread_stats[ii].zop_get_elem_hits;
+        stats->zop_get_none_hits += thread_stats[ii].zop_get_none_hits;
+        stats->zop_get_misses += thread_stats[ii].zop_get_misses;
         /* attribute command stats */
         stats->cmd_getattr += thread_stats[ii].cmd_getattr;
         stats->cmd_setattr += thread_stats[ii].cmd_setattr;
