@@ -156,7 +156,8 @@ extern "C" {
         OPERATION_ZOP_UPDATE,        /**< ZSet operation with update element semantics */
         OPERATION_ZOP_INCR,          /**< ZSet operation with increment element semantics */
         OPERATION_ZOP_DECR,          /**< ZSet operation with decrement element semantics */
-        OPERATION_ZOP_GET            /**< ZSet operation with get element semantics */
+        OPERATION_ZOP_GET,           /**< ZSet operation with get element semantics */
+        OPERATION_ZOP_GETBYSCORE     /**< ZSet operation with get element by score */
     } ENGINE_COLL_OPERATION;
 
     /* item type */

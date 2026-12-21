@@ -23,7 +23,7 @@ zop insert zkey1 10 7
 member5
 zop insert zkey1 5 3
 a\0b
-getattr zkey1 count
+zop getbyscore zkey1 -inf..inf
 
 zop insert zkey2 10 7
 member1
@@ -91,7 +91,8 @@ $cmd = "zop insert zkey1 10 7"; $val = "member5"; $rst = "STORED";
 mem_cmd_is($sock, $cmd, $val, $rst);
 $cmd = "zop insert zkey1 5 3"; $val = "a\0b"; $rst = "STORED";
 mem_cmd_is($sock, $cmd, $val, $rst);
-$cmd = "getattr zkey1 count"; $rst = "ATTR count=7\nEND";
+$cmd = "zop getbyscore zkey1 -inf..inf";
+$rst = "VALUE 11 7\n-inf 9 member  3\n1.5 0x01 7 member2\n5 3 a\0b\n10 7 member1\n10 7 member5\n20 0 \n1000 7 member4\nEND";
 mem_cmd_is($sock, $cmd, "", $rst);
 
 # Fail Cases

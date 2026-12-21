@@ -640,6 +640,15 @@ extern "C" {
                                            eitem **elem, uint32_t *flags, bool *dropped,
                                            uint16_t vbucket);
 
+        ENGINE_ERROR_CODE (*zset_elem_get_by_score)(ENGINE_HANDLE* handle, const void* cookie,
+                                                    const void* key, const int nkey,
+                                                    const score_range *srange,
+                                                    const eflag_filter *efilter,
+                                                    ENGINE_BTREE_ORDER order,
+                                                    const uint32_t offset, const uint32_t req_count,
+                                                    const bool delete, const bool drop_if_empty,
+                                                    struct elems_result *eresult, uint16_t vbucket);
+
         /*
          * ATTR Interface
          */
