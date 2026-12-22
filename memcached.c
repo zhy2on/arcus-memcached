@@ -898,6 +898,7 @@ static void conn_coll_eitem_free(conn *c)
         break;
       case OPERATION_ZOP_GETBYSCORE:
       case OPERATION_ZOP_GETBYPOSITION:
+      case OPERATION_ZOP_RANDGET:
         mc_engine.v1->zset_elem_release(mc_engine.v0, c, c->coll_eitem, c->coll_ecount);
         free(c->coll_eitem);
         if (c->coll_resps != NULL) {
@@ -8419,6 +8420,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("cmd_zop_get", "%"PRIu64, thread_stats.cmd_zop_get);
     APPEND_STAT("cmd_zop_getbyscore", "%"PRIu64, thread_stats.cmd_zop_getbyscore);
     APPEND_STAT("cmd_zop_getbyposition", "%"PRIu64, thread_stats.cmd_zop_getbyposition);
+    APPEND_STAT("cmd_zop_randget", "%"PRIu64, thread_stats.cmd_zop_randget);
     APPEND_STAT("cmd_getattr", "%"PRIu64, thread_stats.cmd_getattr);
     APPEND_STAT("cmd_setattr", "%"PRIu64, thread_stats.cmd_setattr);
     APPEND_STAT("get_hits", "%"PRIu64, thread_stats.get_hits);
@@ -8521,6 +8523,9 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("zop_getbyposition_elem_hits", "%"PRIu64, thread_stats.zop_getbyposition_elem_hits);
     APPEND_STAT("zop_getbyposition_none_hits", "%"PRIu64, thread_stats.zop_getbyposition_none_hits);
     APPEND_STAT("zop_getbyposition_misses", "%"PRIu64, thread_stats.zop_getbyposition_misses);
+    APPEND_STAT("zop_randget_elem_hits", "%"PRIu64, thread_stats.zop_randget_elem_hits);
+    APPEND_STAT("zop_randget_none_hits", "%"PRIu64, thread_stats.zop_randget_none_hits);
+    APPEND_STAT("zop_randget_misses", "%"PRIu64, thread_stats.zop_randget_misses);
     APPEND_STAT("getattr_misses", "%"PRIu64, thread_stats.getattr_misses);
     APPEND_STAT("getattr_hits", "%"PRIu64, thread_stats.getattr_hits);
     APPEND_STAT("setattr_misses", "%"PRIu64, thread_stats.setattr_misses);
@@ -10130,6 +10135,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "zop get <key> <bytes> [delete|drop]\\r\\n<member>\\r\\n" "\n"
         "\t" "zop getbyscore <key> <score or \"score range\"> [<eflag_filter>] [<order>] [[<offset>] <count>] [delete|drop]\\r\\n" "\n"
         "\t" "zop getbyposition <key> <position or \"position range\"> [delete|drop]\\r\\n" "\n"
+        "\t" "zop randget <key> <count> [delete|drop]\\r\\n" "\n"
         "\n"
         "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
         "\t" "* <eflag_update> : [<offset> <bitwop>] <value>" "\n"
@@ -13968,6 +13974,117 @@ static void process_zop_getbyposition(conn *c, char *key, size_t nkey,
     }
 }
 
+static ENGINE_ERROR_CODE
+out_zop_randget_response(conn *c, bool delete, struct elems_result *eresultp)
+{
+    eitem  **elem_array = eresultp->elem_array;
+    uint32_t elem_count = eresultp->elem_count;
+    int      bufsize;
+    int      resplen;
+    char    *respbuf; /* response string buffer */
+    char    *respptr;
+    ENGINE_ERROR_CODE ret = ENGINE_SUCCESS;
+
+    do {
+        /* allocate response string buffer */
+        bufsize = ((2*UINT32_STR_LENG) + 30) /* response head and tail size */
+                + (elem_count * (MAX_DOUBLE_STR_LENG + (MAX_EFLAG_LENG*2+3) + UINT32_STR_LENG+3)); /* response body size */
+        respbuf = (char*)malloc(bufsize);
+        if (respbuf == NULL) {
+            ret = ENGINE_ENOMEM; break;
+        }
+        respptr = respbuf;
+
+        /* make response head */
+        sprintf(respptr, "VALUE %u %u\r\n", htonl(eresultp->flags), elem_count);
+        if (add_iov(c, respptr, strlen(respptr)) != 0) {
+            ret = ENGINE_ENOMEM; break;
+        }
+        respptr += strlen(respptr);
+
+        /* make response body */
+        for (int i = 0; i < elem_count; i++) {
+            mc_engine.v1->get_elem_info(mc_engine.v0, c, ITEM_TYPE_ZSET,
+                                        elem_array[i], &c->einfo);
+            resplen = make_zop_elem_response(respptr, &c->einfo);
+            if ((add_iov(c, respptr, resplen) != 0) ||
+                (add_iov_einfo_ascii(c, &c->einfo) != 0) ||
+                (add_iov(c, "\r\n", 2) != 0)) /* the member is stored without "\r\n" */
+            {
+                ret = ENGINE_ENOMEM; break;
+            }
+            respptr += resplen;
+        }
+        if (ret == ENGINE_ENOMEM) break;
+
+        /* make response tail */
+        if (delete) {
+            sprintf(respptr, "%s\r\n", (eresultp->dropped ? "DELETED_DROPPED" : "DELETED"));
+        } else {
+            sprintf(respptr, "END\r\n");
+        }
+        if (add_iov(c, respptr, strlen(respptr)) != 0) {
+            ret = ENGINE_ENOMEM; break;
+        }
+    } while(0);
+
+    if (ret == ENGINE_SUCCESS) {
+        c->coll_eitem  = (void *)elem_array;
+        c->coll_ecount = elem_count;
+        c->coll_resps  = respbuf;
+        c->coll_op     = OPERATION_ZOP_RANDGET;
+        conn_set_state(c, conn_mwrite);
+        c->msgcurr     = 0;
+    } else { /* ENGINE_ENOMEM */
+        mc_engine.v1->zset_elem_release(mc_engine.v0, c, elem_array, elem_count);
+        if (elem_array)
+            free(elem_array);
+        if (respbuf)
+            free(respbuf);
+    }
+    return ret;
+}
+
+static void process_zop_randget(conn *c, char *key, size_t nkey,
+                                const uint32_t count,
+                                const bool delete, const bool drop_if_empty)
+{
+    assert(c->ewouldblock == false);
+    struct elems_result eresult;
+    ENGINE_ERROR_CODE ret;
+
+    ret = mc_engine.v1->zset_elem_get_rand(mc_engine.v0, c, key, nkey, count,
+                                           delete, drop_if_empty, &eresult, 0);
+    CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+
+    switch (ret) {
+    case ENGINE_SUCCESS:
+        ret = out_zop_randget_response(c, delete, &eresult);
+        if (ret == ENGINE_SUCCESS) {
+            STATS_ELEM_HITS(c, zop_randget, key, nkey);
+        } else {
+            STATS_CMD_NOKEY(c, zop_randget);
+            out_string(c, "SERVER_ERROR out of memory writing get response");
+        }
+        break;
+    case ENGINE_ELEM_ENOENT:
+        STATS_NONE_HITS(c, zop_randget, key, nkey);
+        out_string(c, "NOT_FOUND_ELEMENT");
+        break;
+    case ENGINE_KEY_ENOENT:
+    case ENGINE_UNREADABLE:
+        STATS_MISSES(c, zop_randget, key, nkey);
+        if (ret == ENGINE_KEY_ENOENT) out_string(c, "NOT_FOUND");
+        else                          out_string(c, "UNREADABLE");
+        break;
+    default:
+        STATS_CMD_NOKEY(c, zop_randget);
+        if (ret == ENGINE_EBADTYPE)     out_string(c, "TYPE_MISMATCH");
+        else if (ret == ENGINE_ENOMEM)  out_string(c, "SERVER_ERROR out of memory");
+        else handle_unexpected_errorcode_ascii(c, __func__, ret);
+    }
+}
+
 static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
 {
     assert(c != NULL);
@@ -14361,6 +14478,37 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
 
         process_zop_getbyposition(c, key, nkey, from_posi, to_posi,
                                   delete, drop_if_empty);
+    }
+    else if (strcmp(subcommand, "randget") == 0) {
+        uint32_t count;
+        bool delete = false;
+        bool drop_if_empty = false;
+
+        CHECK_NTOKENS(ntokens, 5, 6);
+
+        if (! safe_strtoul(tokens[ZOP_KEY_TOKEN+1].value, &count)) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+        if (count > MAX_ZOP_RANDGET_COUNT) {
+            out_string(c, "CLIENT_ERROR invalid: too many count");
+            return;
+        }
+        if (ntokens == 6) {
+            if (strcmp(tokens[ZOP_KEY_TOKEN+2].value, "delete") == 0) {
+                delete = true;
+            } else if (strcmp(tokens[ZOP_KEY_TOKEN+2].value, "drop") == 0) {
+                delete = true;
+                drop_if_empty = true;
+            } else {
+                print_invalid_command(c, tokens, ntokens);
+                out_string(c, "CLIENT_ERROR bad command line format");
+                return;
+            }
+        }
+
+        process_zop_randget(c, key, nkey, count, delete, drop_if_empty);
     }
     else if (strcmp(subcommand, "create") == 0) {
         CHECK_NTOKENS(ntokens, 6, 10);

@@ -82,6 +82,7 @@
 
 #define MAX_MGET_KEY_COUNT 10000
 #define MAX_SOP_GET_COUNT 1000
+#define MAX_ZOP_RANDGET_COUNT 1000
 
 #ifdef SUPPORT_BOP_MGET
 /* In bop mget, max limit on the number of given keys */

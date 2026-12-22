@@ -64,7 +64,8 @@
                     C(zop_decr_elem_hits) C(zop_decr_none_hits) C(zop_decr_misses) \
                     C(zop_get_elem_hits) C(zop_get_none_hits) C(zop_get_misses) \
                     C(zop_getbyscore_elem_hits) C(zop_getbyscore_none_hits) C(zop_getbyscore_misses) \
-                    C(zop_getbyposition_elem_hits) C(zop_getbyposition_none_hits) C(zop_getbyposition_misses)
+                    C(zop_getbyposition_elem_hits) C(zop_getbyposition_none_hits) C(zop_getbyposition_misses) \
+                    C(zop_randget_elem_hits) C(zop_randget_none_hits) C(zop_randget_misses)
 
 /* A list of attribute operations */
 #define TK_AOPS(C)  C(getattr_hits) C(getattr_misses) C(setattr_hits) C(setattr_misses)
