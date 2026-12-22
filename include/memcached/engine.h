@@ -649,6 +649,12 @@ extern "C" {
                                                     const bool delete, const bool drop_if_empty,
                                                     struct elems_result *eresult, uint16_t vbucket);
 
+        ENGINE_ERROR_CODE (*zset_elem_get_by_position)(ENGINE_HANDLE* handle, const void* cookie,
+                                                       const void* key, const int nkey,
+                                                       int from_posi, int to_posi,
+                                                       const bool delete, const bool drop_if_empty,
+                                                       struct elems_result *eresult, uint16_t vbucket);
+
         /*
          * ATTR Interface
          */

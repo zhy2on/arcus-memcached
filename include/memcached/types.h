@@ -157,7 +157,8 @@ extern "C" {
         OPERATION_ZOP_INCR,          /**< ZSet operation with increment element semantics */
         OPERATION_ZOP_DECR,          /**< ZSet operation with decrement element semantics */
         OPERATION_ZOP_GET,           /**< ZSet operation with get element semantics */
-        OPERATION_ZOP_GETBYSCORE     /**< ZSet operation with get element by score */
+        OPERATION_ZOP_GETBYSCORE,    /**< ZSet operation with get element by score */
+        OPERATION_ZOP_GETBYPOSITION  /**< ZSet operation with get element by position */
     } ENGINE_COLL_OPERATION;
 
     /* item type */
