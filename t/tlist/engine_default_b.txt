@@ -62,6 +62,7 @@
 ./t/coll_zop_position.t
 ./t/coll_zop_count.t
 ./t/coll_zop_delete.t
+./t/coll_zop_delbyscore.t
 ./t/daemonize.t
 ./t/dash-M.t
 ./t/evictions.t

@@ -167,6 +167,7 @@ struct thread_stats {
     uint64_t          cmd_zop_position;
     uint64_t          cmd_zop_count;
     uint64_t          cmd_zop_delete;
+    uint64_t          cmd_zop_delbyscore;
     uint64_t          zop_create_oks;
     uint64_t          zop_insert_hits;
     uint64_t          zop_insert_misses;
@@ -199,6 +200,9 @@ struct thread_stats {
     uint64_t          zop_delete_elem_hits;
     uint64_t          zop_delete_none_hits;
     uint64_t          zop_delete_misses;
+    uint64_t          zop_delbyscore_elem_hits;
+    uint64_t          zop_delbyscore_none_hits;
+    uint64_t          zop_delbyscore_misses;
     /* attribute command stats */
     uint64_t          cmd_getattr;
     uint64_t          cmd_setattr;

@@ -8520,6 +8520,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("cmd_zop_position", "%"PRIu64, thread_stats.cmd_zop_position);
     APPEND_STAT("cmd_zop_count", "%"PRIu64, thread_stats.cmd_zop_count);
     APPEND_STAT("cmd_zop_delete", "%"PRIu64, thread_stats.cmd_zop_delete);
+    APPEND_STAT("cmd_zop_delbyscore", "%"PRIu64, thread_stats.cmd_zop_delbyscore);
     APPEND_STAT("cmd_getattr", "%"PRIu64, thread_stats.cmd_getattr);
     APPEND_STAT("cmd_setattr", "%"PRIu64, thread_stats.cmd_setattr);
     APPEND_STAT("get_hits", "%"PRIu64, thread_stats.get_hits);
@@ -8633,6 +8634,9 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("zop_delete_elem_hits", "%"PRIu64, thread_stats.zop_delete_elem_hits);
     APPEND_STAT("zop_delete_none_hits", "%"PRIu64, thread_stats.zop_delete_none_hits);
     APPEND_STAT("zop_delete_misses", "%"PRIu64, thread_stats.zop_delete_misses);
+    APPEND_STAT("zop_delbyscore_elem_hits", "%"PRIu64, thread_stats.zop_delbyscore_elem_hits);
+    APPEND_STAT("zop_delbyscore_none_hits", "%"PRIu64, thread_stats.zop_delbyscore_none_hits);
+    APPEND_STAT("zop_delbyscore_misses", "%"PRIu64, thread_stats.zop_delbyscore_misses);
     APPEND_STAT("getattr_misses", "%"PRIu64, thread_stats.getattr_misses);
     APPEND_STAT("getattr_hits", "%"PRIu64, thread_stats.getattr_hits);
     APPEND_STAT("setattr_misses", "%"PRIu64, thread_stats.setattr_misses);
@@ -10246,6 +10250,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "zop position <key> <bytes> <order> [getscore]\\r\\n<member>\\r\\n" "\n"
         "\t" "zop count <key> <score or \"score range\"> [<eflag_filter>]\\r\\n" "\n"
         "\t" "zop delete <key> <bytes> [drop] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
+        "\t" "zop delbyscore <key> <score or \"score range\"> [<eflag_filter>] [<count>] [drop] [noreply|pipe]\\r\\n" "\n"
         "\n"
         "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
         "\t" "* <eflag_update> : [<offset> <bitwop>] <value>" "\n"
@@ -14232,6 +14237,42 @@ static void process_zop_count(conn *c, char *key, size_t nkey,
     }
 }
 
+static void process_zop_delbyscore(conn *c, char *key, size_t nkey,
+                                   const score_range *srange, const eflag_filter *efilter,
+                                   const uint32_t count, const bool drop_if_empty)
+{
+    assert(c->ewouldblock == false);
+    uint32_t del_count;
+    uint32_t opcost; /* operation cost */
+    bool     dropped;
+
+    ENGINE_ERROR_CODE ret;
+    ret = mc_engine.v1->zset_elem_delete_by_score(mc_engine.v0, c, key, nkey,
+                                                  srange, efilter, count, drop_if_empty,
+                                                  &del_count, &opcost, &dropped, 0);
+    CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+
+    switch (ret) {
+    case ENGINE_SUCCESS:
+        STATS_ELEM_HITS(c, zop_delbyscore, key, nkey);
+        if (dropped) out_string(c, "DELETED_DROPPED");
+        else         out_string(c, "DELETED");
+        break;
+    case ENGINE_ELEM_ENOENT:
+        STATS_NONE_HITS(c, zop_delbyscore, key, nkey);
+        out_string(c, "NOT_FOUND_ELEMENT");
+        break;
+    case ENGINE_KEY_ENOENT:
+        STATS_MISSES(c, zop_delbyscore, key, nkey);
+        out_string(c, "NOT_FOUND");
+        break;
+    default:
+        STATS_CMD_NOKEY(c, zop_delbyscore);
+        if (ret == ENGINE_EBADTYPE) out_string(c, "TYPE_MISMATCH");
+        else handle_unexpected_errorcode_ascii(c, __func__, ret);
+    }
+}
+
 static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
 {
     assert(c != NULL);
@@ -14766,6 +14807,63 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
         } else { /* pipe error */
             c->sbytes = vlen;
             conn_set_state(c, conn_swallow);
+        }
+    }
+    else if (strcmp(subcommand, "delbyscore") == 0) {
+        score_range srange;
+        uint32_t count = 0;
+        bool     drop_if_empty = false;
+
+        CHECK_NTOKENS(ntokens, 5, 13);
+
+        set_pipe_noreply_maybe(c, tokens, ntokens);
+
+        if (get_score_range_from_str(tokens[ZOP_KEY_TOKEN+1].value, &srange)) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+
+        int read_ntokens = ZOP_KEY_TOKEN + 2;
+        int post_ntokens = 1 + (c->noreply ? 1 : 0);
+        int rest_ntokens = ntokens - read_ntokens - post_ntokens;
+
+        if (rest_ntokens >= 3) {
+            int used_ntokens = get_efilter_from_tokens(&tokens[read_ntokens], rest_ntokens,
+                                                       &c->coll_efilter);
+            if (used_ntokens == -1) {
+                print_invalid_command(c, tokens, ntokens);
+                out_string(c, "CLIENT_ERROR bad command line format");
+                return;
+            }
+            read_ntokens += used_ntokens;
+            rest_ntokens -= used_ntokens;
+        } else {
+            c->coll_efilter.ncompval = 0;
+        }
+
+        if (rest_ntokens > 0) {
+            if (strcmp(tokens[read_ntokens+rest_ntokens-1].value, "drop")==0) {
+                drop_if_empty = true;
+                rest_ntokens -= 1;
+            }
+        }
+
+        if (rest_ntokens > 0) {
+            if ((rest_ntokens > 1) ||
+                (! safe_strtoul(tokens[read_ntokens].value, &count))) {
+                print_invalid_command(c, tokens, ntokens);
+                out_string(c, "CLIENT_ERROR bad command line format");
+                return;
+            }
+        }
+
+        if (check_and_handle_pipe_state(c)) {
+            process_zop_delbyscore(c, key, nkey, &srange,
+                                   (c->coll_efilter.ncompval==0 ? NULL : &c->coll_efilter),
+                                   count, drop_if_empty);
+        } else { /* pipe error */
+            conn_set_state(c, conn_new_cmd);
         }
     }
     else if (strcmp(subcommand, "create") == 0) {

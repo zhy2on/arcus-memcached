@@ -796,6 +796,17 @@ Demo_zset_elem_delete(ENGINE_HANDLE* handle, const void* cookie,
     return ENGINE_ENOTSUP;
 }
 
+static ENGINE_ERROR_CODE
+Demo_zset_elem_delete_by_score(ENGINE_HANDLE* handle, const void* cookie,
+                               const void* key, const int nkey,
+                               const score_range *srange, const eflag_filter *efilter,
+                               const uint32_t req_count, const bool drop_if_empty,
+                               uint32_t *del_count, uint32_t *opcost,
+                               bool *dropped, uint16_t vbucket)
+{
+    return ENGINE_ENOTSUP;
+}
+
 /*
  * Item Attribute API
  */
@@ -1040,6 +1051,7 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_elem_position = Demo_zset_elem_position,
          .zset_elem_count    = Demo_zset_elem_count,
          .zset_elem_delete   = Demo_zset_elem_delete,
+         .zset_elem_delete_by_score = Demo_zset_elem_delete_by_score,
          /* Attributes API */
          .getattr          = Demo_getattr,
          .setattr          = Demo_setattr,
