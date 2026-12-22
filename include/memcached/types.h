@@ -160,7 +160,8 @@ extern "C" {
         OPERATION_ZOP_GETBYSCORE,    /**< ZSet operation with get element by score */
         OPERATION_ZOP_GETBYPOSITION, /**< ZSet operation with get element by position */
         OPERATION_ZOP_RANDGET,       /**< ZSet operation with get random element */
-        OPERATION_ZOP_POSITION       /**< ZSet operation with get position of element */
+        OPERATION_ZOP_POSITION,      /**< ZSet operation with get position of element */
+        OPERATION_ZOP_DELETE         /**< ZSet operation with delete element semantics */
     } ENGINE_COLL_OPERATION;
 
     /* item type */

@@ -674,6 +674,12 @@ extern "C" {
                                              uint32_t *elem_count, uint32_t *opcost,
                                              uint16_t vbucket);
 
+        ENGINE_ERROR_CODE (*zset_elem_delete)(ENGINE_HANDLE* handle, const void* cookie,
+                                              const void* key, const int nkey,
+                                              const char *member, const uint32_t nbytes,
+                                              const bool drop_if_empty, bool *dropped,
+                                              uint16_t vbucket);
+
         /*
          * ATTR Interface
          */
