@@ -565,6 +565,9 @@ PREFIX <null> get 2 hit 2 set 2 del 0
        mcs 0 mis 0 mih 0 mus 0 muh 0 mds 0 mdh 0 mgs 0 mgh 0
        bcs 0 bis 0 bih 0 bus 0 buh 0 bds 0 bdh 0 bps 0 bph 0 bms 0 bmh 0 bgs 0 bgh 0 bns 0 bnh 0
        pfs 0 pfh 0 pgs 0 pgh 0
+       zcs 0 zis 0 zih 0 zus 0 zuh 0 zps 0 zph 0 zms 0 zmh 0 zgs 0 zgh 0
+       zss 0 zsh 0 zos 0 zoh 0 zrs 0 zrh 0 zfs 0 zfh 0 zns 0 znh 0
+       zds 0 zdh 0 zes 0 zeh 0 zts 0 zth 0
        gas 0 sas 0
 PREFIX a get 5 hit 5 set 5 del 0
        lcs 0 lis 0 lih 0 lds 0 ldh 0 lgs 0 lgh 0
@@ -572,6 +575,9 @@ PREFIX a get 5 hit 5 set 5 del 0
        mcs 0 mis 0 mih 0 mus 0 muh 0 mds 0 mdh 0 mgs 0 mgh 0
        bcs 0 bis 0 bih 0 bus 0 buh 0 bds 0 bdh 0 bps 0 bph 0 bms 0 bmh 0 bgs 0 bgh 0 bns 0 bnh 0
        pfs 0 pfh 0 pgs 0 pgh 0
+       zcs 0 zis 0 zih 0 zus 0 zuh 0 zps 0 zph 0 zms 0 zmh 0 zgs 0 zgh 0
+       zss 0 zsh 0 zos 0 zoh 0 zrs 0 zrh 0 zfs 0 zfh 0 zns 0 znh 0
+       zds 0 zdh 0 zes 0 zeh 0 zts 0 zth 0
        gas 0 sas 0
 PREFIX b get 2 hit 2 set 2 del 0
        lcs 0 lis 0 lih 0 lds 0 ldh 0 lgs 0 lgh 0
@@ -579,13 +585,16 @@ PREFIX b get 2 hit 2 set 2 del 0
        mcs 0 mis 0 mih 0 mus 0 muh 0 mds 0 mdh 0 mgs 0 mgh 0
        bcs 0 bis 0 bih 0 bus 0 buh 0 bds 0 bdh 0 bps 0 bph 0 bms 0 bmh 0 bgs 0 bgh 0 bns 0 bnh 0
        pfs 0 pfh 0 pgs 0 pgh 0
+       zcs 0 zis 0 zih 0 zus 0 zuh 0 zps 0 zph 0 zms 0 zmh 0 zgs 0 zgh 0
+       zss 0 zsh 0 zos 0 zoh 0 zrs 0 zrh 0 zfs 0 zfh 0 zns 0 znh 0
+       zds 0 zdh 0 zes 0 zeh 0 zts 0 zth 0
        gas 0 sas 0
 END
 ```
 
 각 prefix의 연산 통계 정보에서
 get, hit, set, del은 kv 유형의 items에 대한 연산 통계이고,
-'l', 's', 'm', 'b'로 시작하는 3 character는 각각 list, set, map, b+tree 유형의 items에 대한 연산 통계이며,
+'l', 's', 'm', 'b', 'z'로 시작하는 3 character는 각각 list, set, map, b+tree, zset 유형의 items에 대한 연산 통계이며,
 'p'로 시작하는 3 character는 특별히 b+tree에 대한 position 연산의 통계이다.
 gas와 sas는 item attribute 연산의 통계이다.
 
@@ -620,6 +629,21 @@ gas와 sas는 item attribute 연산의 통계이다.
 - b+tree position 연산 통계
   - pfs, pfh - bop position 수행 횟수와 hit 수
   - pgs, pgh - bop gbp 수행 횟수와 hit 수
+- zset 연산 통계
+  - zcs - zop create 수행 횟수
+  - zis, zih - zop insert/upsert 수행 횟수와 hit 수
+  - zus, zuh - zop update 수행 횟수와 hit 수
+  - zps, zph - zop incr(plus 의미) 수행 횟수와 hit 수
+  - zms, zmh - zop decr(minus 의미) 수행 횟수와 hit 수
+  - zgs, zgh - zop get 수행 횟수와 hit 수
+  - zss, zsh - zop getbyscore 수행 횟수와 hit 수
+  - zos, zoh - zop getbyposition 수행 횟수와 hit 수
+  - zrs, zrh - zop randget 수행 횟수와 hit 수
+  - zfs, zfh - zop position 수행 횟수와 hit 수
+  - zns, znh - zop count 수행 횟수와 hit 수
+  - zds, zdh - zop delete 수행 횟수와 hit 수
+  - zes, zeh - zop delbyscore 수행 횟수와 hit 수
+  - zts, zth - zop delbyposition 수행 횟수와 hit 수
 - item attribute 연산 통계
   - gas - getattr 수행 횟수
   - sas - setattr 수행 횟수

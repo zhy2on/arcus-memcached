@@ -71,6 +71,20 @@ struct _prefix_stats {
     uint64_t      num_bop_positions; /* find position */
     uint64_t      num_bop_pwgs;      /* find position with get */
     uint64_t      num_bop_gbps;      /* get by position */
+    uint64_t      num_zop_creates;
+    uint64_t      num_zop_inserts;
+    uint64_t      num_zop_updates;
+    uint64_t      num_zop_incrs;
+    uint64_t      num_zop_decrs;
+    uint64_t      num_zop_gets;
+    uint64_t      num_zop_getbyscores;
+    uint64_t      num_zop_getbypositions;
+    uint64_t      num_zop_randgets;
+    uint64_t      num_zop_positions;
+    uint64_t      num_zop_counts;
+    uint64_t      num_zop_deletes;
+    uint64_t      num_zop_delbyscores;
+    uint64_t      num_zop_delbypositions;
     uint64_t      num_getattrs;
     uint64_t      num_setattrs;
     uint64_t      num_lop_insert_hits;
@@ -94,6 +108,19 @@ struct _prefix_stats {
     uint64_t      num_bop_position_hits;
     uint64_t      num_bop_pwg_hits;
     uint64_t      num_bop_gbp_hits;
+    uint64_t      num_zop_insert_hits;
+    uint64_t      num_zop_update_hits;
+    uint64_t      num_zop_incr_hits;
+    uint64_t      num_zop_decr_hits;
+    uint64_t      num_zop_get_hits;
+    uint64_t      num_zop_getbyscore_hits;
+    uint64_t      num_zop_getbyposition_hits;
+    uint64_t      num_zop_randget_hits;
+    uint64_t      num_zop_position_hits;
+    uint64_t      num_zop_count_hits;
+    uint64_t      num_zop_delete_hits;
+    uint64_t      num_zop_delbyscore_hits;
+    uint64_t      num_zop_delbyposition_hits;
     PREFIX_STATS *next;
 #ifdef NESTED_PREFIX
     PREFIX_STATS *parent_stat;
@@ -1131,6 +1158,327 @@ void stats_prefix_record_bop_gbp(const char *key, const size_t nkey, const bool 
 }
 
 /*
+ * ZSET stats
+ */
+void stats_prefix_record_zop_create(const char *key, const size_t nkey)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_creates++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_creates++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_insert(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_inserts++;
+        if (is_hit)
+            pfs->num_zop_insert_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_inserts++;
+        if (is_hit)
+            pfs->num_zop_insert_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_update(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_updates++;
+        if (is_hit)
+            pfs->num_zop_update_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_updates++;
+        if (is_hit)
+            pfs->num_zop_update_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_incr(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_incrs++;
+        if (is_hit)
+            pfs->num_zop_incr_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_incrs++;
+        if (is_hit)
+            pfs->num_zop_incr_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_decr(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_decrs++;
+        if (is_hit)
+            pfs->num_zop_decr_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_decrs++;
+        if (is_hit)
+            pfs->num_zop_decr_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_get(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_gets++;
+        if (is_hit)
+            pfs->num_zop_get_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_gets++;
+        if (is_hit)
+            pfs->num_zop_get_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_getbyscore(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_getbyscores++;
+        if (is_hit)
+            pfs->num_zop_getbyscore_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_getbyscores++;
+        if (is_hit)
+            pfs->num_zop_getbyscore_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_getbyposition(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_getbypositions++;
+        if (is_hit)
+            pfs->num_zop_getbyposition_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_getbypositions++;
+        if (is_hit)
+            pfs->num_zop_getbyposition_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_randget(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_randgets++;
+        if (is_hit)
+            pfs->num_zop_randget_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_randgets++;
+        if (is_hit)
+            pfs->num_zop_randget_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_position(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_positions++;
+        if (is_hit)
+            pfs->num_zop_position_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_positions++;
+        if (is_hit)
+            pfs->num_zop_position_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_count(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_counts++;
+        if (is_hit)
+            pfs->num_zop_count_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_counts++;
+        if (is_hit)
+            pfs->num_zop_count_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_delete(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_deletes++;
+        if (is_hit)
+            pfs->num_zop_delete_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_deletes++;
+        if (is_hit)
+            pfs->num_zop_delete_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_delbyscore(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_delbyscores++;
+        if (is_hit)
+            pfs->num_zop_delbyscore_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_delbyscores++;
+        if (is_hit)
+            pfs->num_zop_delbyscore_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+void stats_prefix_record_zop_delbyposition(const char *key, const size_t nkey, const bool is_hit)
+{
+    PREFIX_STATS *pfs;
+
+    LOCK_STATS();
+    pfs = stats_prefix_find(key, nkey);
+#ifdef NESTED_PREFIX
+    while (pfs != NULL) {
+        pfs->num_zop_delbypositions++;
+        if (is_hit)
+            pfs->num_zop_delbyposition_hits++;
+        pfs = pfs->parent_stat;
+    }
+#else
+    if (pfs) {
+        pfs->num_zop_delbypositions++;
+        if (is_hit)
+            pfs->num_zop_delbyposition_hits++;
+    }
+#endif
+    UNLOCK_STATS();
+}
+
+/*
  * ATTR stats
  */
 void stats_prefix_record_getattr(const char *key, const size_t nkey)
@@ -1202,6 +1550,20 @@ static int do_stats_prefix_write_buffer(char *buffer, const size_t buflen,
         pfs->num_bop_positions, pfs->num_bop_position_hits,
         pfs->num_bop_pwgs, pfs->num_bop_pwg_hits,
         pfs->num_bop_gbps, pfs->num_bop_gbp_hits,
+        pfs->num_zop_creates,
+        pfs->num_zop_inserts, pfs->num_zop_insert_hits,
+        pfs->num_zop_updates, pfs->num_zop_update_hits,
+        pfs->num_zop_incrs, pfs->num_zop_incr_hits,
+        pfs->num_zop_decrs, pfs->num_zop_decr_hits,
+        pfs->num_zop_gets, pfs->num_zop_get_hits,
+        pfs->num_zop_getbyscores, pfs->num_zop_getbyscore_hits,
+        pfs->num_zop_getbypositions, pfs->num_zop_getbyposition_hits,
+        pfs->num_zop_randgets, pfs->num_zop_randget_hits,
+        pfs->num_zop_positions, pfs->num_zop_position_hits,
+        pfs->num_zop_counts, pfs->num_zop_count_hits,
+        pfs->num_zop_deletes, pfs->num_zop_delete_hits,
+        pfs->num_zop_delbyscores, pfs->num_zop_delbyscore_hits,
+        pfs->num_zop_delbypositions, pfs->num_zop_delbyposition_hits,
         pfs->num_getattrs, pfs->num_setattrs);
     return ret;
 }
@@ -1222,7 +1584,14 @@ char *stats_prefix_dump(token_t *tokens, const size_t ntokens, int *length)
                          "buh %llu bds %llu bdh %llu bps %llu bph %llu "
                          "bms %llu bmh %llu bgs %llu bgh %llu bns %llu "
                          "bnh %llu pfs %llu pfh %llu pgs %llu pgh %llu "
-                         "gps %llu gph %llu gas %llu sas %llu\r\n";
+                         "gps %llu gph %llu "
+                         "zcs %llu zis %llu zih %llu zus %llu zuh %llu "
+                         "zps %llu zph %llu zms %llu zmh %llu zgs %llu "
+                         "zgh %llu zss %llu zsh %llu zos %llu zoh %llu "
+                         "zrs %llu zrh %llu zfs %llu zfh %llu zns %llu "
+                         "znh %llu zds %llu zdh %llu zes %llu zeh %llu "
+                         "zts %llu zth %llu "
+                         "gas %llu sas %llu\r\n";
     PREFIX_STATS *pfs;
     char *buf;
     size_t size;
@@ -1249,7 +1618,7 @@ char *stats_prefix_dump(token_t *tokens, const size_t ntokens, int *length)
 
     size = strlen(format) + prefix_name_size +
            nprefixes * (strlen(format) - 2 /* %s */
-                           + 54 * (20 - 4)) /* %llu replaced by 20-digit num */
+                           + 81 * (20 - 4)) /* %llu replaced by 20-digit num */
                            + sizeof("END\r\n");
     buf = malloc(size);
     if (buf == NULL) {

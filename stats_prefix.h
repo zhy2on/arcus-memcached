@@ -51,6 +51,20 @@ void stats_prefix_record_bop_count(const char *key, const size_t nkey, const boo
 void stats_prefix_record_bop_position(const char *key, const size_t nkey, const bool is_hit);
 void stats_prefix_record_bop_pwg(const char *key, const size_t nkey, const bool is_hit);
 void stats_prefix_record_bop_gbp(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_create(const char *key, const size_t nkey);
+void stats_prefix_record_zop_insert(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_update(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_incr(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_decr(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_get(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_getbyscore(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_getbyposition(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_randget(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_position(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_count(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_delete(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_delbyscore(const char *key, const size_t nkey, const bool is_hit);
+void stats_prefix_record_zop_delbyposition(const char *key, const size_t nkey, const bool is_hit);
 void stats_prefix_record_getattr(const char *key, const size_t nkey);
 void stats_prefix_record_setattr(const char *key, const size_t nkey);
 /*@null@*/

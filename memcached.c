@@ -2904,6 +2904,9 @@ static void process_zop_insert_complete(conn *c)
                 mc_engine.v1->zset_elem_free(mc_engine.v0, c, elem);
             }
         }
+        if (settings.detail_enabled) {
+            stats_prefix_record_zop_insert(c->coll_key, c->coll_nkey, (ret==ENGINE_SUCCESS));
+        }
 
         switch (ret) {
         case ENGINE_SUCCESS:
@@ -2954,6 +2957,10 @@ static void process_zop_update_complete(conn *c)
                                              (c->coll_eupdate.neflag == EFLAG_NULL ? NULL : &c->coll_eupdate),
                                              0);
         CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+        if (settings.detail_enabled) {
+            bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+            stats_prefix_record_zop_update(c->coll_key, c->coll_nkey, is_hit);
+        }
 
         switch (ret) {
         case ENGINE_SUCCESS:
@@ -3009,6 +3016,11 @@ static void process_zop_arithmetic_complete(conn *c)
                                                  (c->coll_scorep != NULL), c->coll_delta,
                                                  c->coll_score, eflagptr, &result, 0);
         CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+        if (settings.detail_enabled) {
+            bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+            if (incr) stats_prefix_record_zop_incr(c->coll_key, c->coll_nkey, is_hit);
+            else      stats_prefix_record_zop_decr(c->coll_key, c->coll_nkey, is_hit);
+        }
 
         switch (ret) {
         case ENGINE_SUCCESS:
@@ -3157,6 +3169,10 @@ static void process_zop_get_complete(conn *c)
                                           member->ptr, member->len-2, delete, drop_if_empty,
                                           &elem, &flags, &dropped, 0);
         CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+        if (settings.detail_enabled) {
+            bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+            stats_prefix_record_zop_get(c->coll_key, c->coll_nkey, is_hit);
+        }
     }
 
     /* free the member, since coll_eitem field is to be used by the response */
@@ -3210,6 +3226,10 @@ static void process_zop_position_complete(conn *c)
                                                member->ptr, member->len-2, c->coll_order,
                                                &position, &score, 0);
         CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+        if (settings.detail_enabled) {
+            bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+            stats_prefix_record_zop_position(c->coll_key, c->coll_nkey, is_hit);
+        }
 
         switch (ret) {
         case ENGINE_SUCCESS:
@@ -3258,6 +3278,10 @@ static void process_zop_delete_complete(conn *c)
                                              member->ptr, member->len-2, c->coll_drop,
                                              &dropped, 0);
         CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+        if (settings.detail_enabled) {
+            bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+            stats_prefix_record_zop_delete(c->coll_key, c->coll_nkey, is_hit);
+        }
 
         switch (ret) {
         case ENGINE_SUCCESS:
@@ -13822,18 +13846,39 @@ static void process_zop_prepare_nread(conn *c, int cmd, const int vlen)
         conn_set_state(c, conn_nread);
     } else {
         if (cmd == (int)OPERATION_ZOP_UPDATE) {
+            if (settings.detail_enabled) {
+                stats_prefix_record_zop_update(c->coll_key, c->coll_nkey, false);
+            }
             STATS_CMD_NOKEY(c, zop_update);
         } else if (cmd == (int)OPERATION_ZOP_INCR) {
+            if (settings.detail_enabled) {
+                stats_prefix_record_zop_incr(c->coll_key, c->coll_nkey, false);
+            }
             STATS_CMD_NOKEY(c, zop_incr);
         } else if (cmd == (int)OPERATION_ZOP_DECR) {
+            if (settings.detail_enabled) {
+                stats_prefix_record_zop_decr(c->coll_key, c->coll_nkey, false);
+            }
             STATS_CMD_NOKEY(c, zop_decr);
         } else if (cmd == (int)OPERATION_ZOP_GET) {
+            if (settings.detail_enabled) {
+                stats_prefix_record_zop_get(c->coll_key, c->coll_nkey, false);
+            }
             STATS_CMD_NOKEY(c, zop_get);
         } else if (cmd == (int)OPERATION_ZOP_POSITION) {
+            if (settings.detail_enabled) {
+                stats_prefix_record_zop_position(c->coll_key, c->coll_nkey, false);
+            }
             STATS_CMD_NOKEY(c, zop_position);
         } else if (cmd == (int)OPERATION_ZOP_DELETE) {
+            if (settings.detail_enabled) {
+                stats_prefix_record_zop_delete(c->coll_key, c->coll_nkey, false);
+            }
             STATS_CMD_NOKEY(c, zop_delete);
         } else {
+            if (settings.detail_enabled) {
+                stats_prefix_record_zop_insert(c->coll_key, c->coll_nkey, false);
+            }
             STATS_CMD_NOKEY(c, zop_insert);
         }
         if (ret == ENGINE_E2BIG)       out_string(c, "CLIENT_ERROR too large value");
@@ -13859,6 +13904,9 @@ static void process_zop_create(conn *c, char *key, size_t nkey, item_attr *attrp
     ENGINE_ERROR_CODE ret;
     ret = mc_engine.v1->zset_struct_create(mc_engine.v0, c, key, nkey, attrp, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+    if (settings.detail_enabled) {
+        stats_prefix_record_zop_create(key, nkey);
+    }
 
     switch (ret) {
     case ENGINE_SUCCESS:
@@ -13959,6 +14007,10 @@ static void process_zop_getbyscore(conn *c, char *key, size_t nkey,
                                                srange, efilter, order, offset, count,
                                                delete, drop_if_empty, &eresult, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+    if (settings.detail_enabled) {
+        bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+        stats_prefix_record_zop_getbyscore(key, nkey, is_hit);
+    }
 #ifdef DETECT_LONG_QUERY
     if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
         lqdetect_zop_getbyscore(c->client_ip, key, eresult.opcost_or_eindex,
@@ -14077,6 +14129,10 @@ static void process_zop_getbyposition(conn *c, char *key, size_t nkey,
                                                   from_posi, to_posi,
                                                   delete, drop_if_empty, &eresult, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+    if (settings.detail_enabled) {
+        bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+        stats_prefix_record_zop_getbyposition(key, nkey, is_hit);
+    }
 #ifdef DETECT_LONG_QUERY
     if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
         lqdetect_zop_getbyposition(c->client_ip, key, eresult.elem_count,
@@ -14194,6 +14250,10 @@ static void process_zop_randget(conn *c, char *key, size_t nkey,
     ret = mc_engine.v1->zset_elem_get_rand(mc_engine.v0, c, key, nkey, count,
                                            delete, drop_if_empty, &eresult, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+    if (settings.detail_enabled) {
+        bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+        stats_prefix_record_zop_randget(key, nkey, is_hit);
+    }
 #ifdef DETECT_LONG_QUERY
     if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
         lqdetect_zop_randget(c->client_ip, key, eresult.elem_count,
@@ -14240,6 +14300,9 @@ static void process_zop_count(conn *c, char *key, size_t nkey,
     ret = mc_engine.v1->zset_elem_count(mc_engine.v0, c, key, nkey,
                                         srange, efilter,
                                         &elem_count, &opcost, 0);
+    if (settings.detail_enabled) {
+        stats_prefix_record_zop_count(key, nkey, (ret==ENGINE_SUCCESS));
+    }
 #ifdef DETECT_LONG_QUERY
     if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
         lqdetect_zop_count(c->client_ip, key, opcost, srange, efilter);
@@ -14279,6 +14342,10 @@ static void process_zop_delbyscore(conn *c, char *key, size_t nkey,
                                                   srange, efilter, count, drop_if_empty,
                                                   &del_count, &opcost, &dropped, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+    if (settings.detail_enabled) {
+        bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+        stats_prefix_record_zop_delbyscore(key, nkey, is_hit);
+    }
 #ifdef DETECT_LONG_QUERY
     if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
         lqdetect_zop_delbyscore(c->client_ip, key, opcost,
@@ -14320,6 +14387,10 @@ static void process_zop_delbyposition(conn *c, char *key, size_t nkey,
                                                      from_posi, to_posi, drop_if_empty,
                                                      &del_count, &dropped, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+    if (settings.detail_enabled) {
+        bool is_hit = (ret==ENGINE_SUCCESS || ret==ENGINE_ELEM_ENOENT);
+        stats_prefix_record_zop_delbyposition(key, nkey, is_hit);
+    }
 #ifdef DETECT_LONG_QUERY
     if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
         lqdetect_zop_delbyposition(c->client_ip, key, del_count,
