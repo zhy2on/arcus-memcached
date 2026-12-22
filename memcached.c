@@ -8521,6 +8521,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("cmd_zop_count", "%"PRIu64, thread_stats.cmd_zop_count);
     APPEND_STAT("cmd_zop_delete", "%"PRIu64, thread_stats.cmd_zop_delete);
     APPEND_STAT("cmd_zop_delbyscore", "%"PRIu64, thread_stats.cmd_zop_delbyscore);
+    APPEND_STAT("cmd_zop_delbyposition", "%"PRIu64, thread_stats.cmd_zop_delbyposition);
     APPEND_STAT("cmd_getattr", "%"PRIu64, thread_stats.cmd_getattr);
     APPEND_STAT("cmd_setattr", "%"PRIu64, thread_stats.cmd_setattr);
     APPEND_STAT("get_hits", "%"PRIu64, thread_stats.get_hits);
@@ -8637,6 +8638,9 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("zop_delbyscore_elem_hits", "%"PRIu64, thread_stats.zop_delbyscore_elem_hits);
     APPEND_STAT("zop_delbyscore_none_hits", "%"PRIu64, thread_stats.zop_delbyscore_none_hits);
     APPEND_STAT("zop_delbyscore_misses", "%"PRIu64, thread_stats.zop_delbyscore_misses);
+    APPEND_STAT("zop_delbyposition_elem_hits", "%"PRIu64, thread_stats.zop_delbyposition_elem_hits);
+    APPEND_STAT("zop_delbyposition_none_hits", "%"PRIu64, thread_stats.zop_delbyposition_none_hits);
+    APPEND_STAT("zop_delbyposition_misses", "%"PRIu64, thread_stats.zop_delbyposition_misses);
     APPEND_STAT("getattr_misses", "%"PRIu64, thread_stats.getattr_misses);
     APPEND_STAT("getattr_hits", "%"PRIu64, thread_stats.getattr_hits);
     APPEND_STAT("setattr_misses", "%"PRIu64, thread_stats.setattr_misses);
@@ -10251,6 +10255,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "zop count <key> <score or \"score range\"> [<eflag_filter>]\\r\\n" "\n"
         "\t" "zop delete <key> <bytes> [drop] [noreply|pipe]\\r\\n<member>\\r\\n" "\n"
         "\t" "zop delbyscore <key> <score or \"score range\"> [<eflag_filter>] [<count>] [drop] [noreply|pipe]\\r\\n" "\n"
+        "\t" "zop delbyposition <key> <position or \"position range\"> [drop] [noreply|pipe]\\r\\n" "\n"
         "\n"
         "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
         "\t" "* <eflag_update> : [<offset> <bitwop>] <value>" "\n"
@@ -14273,6 +14278,41 @@ static void process_zop_delbyscore(conn *c, char *key, size_t nkey,
     }
 }
 
+static void process_zop_delbyposition(conn *c, char *key, size_t nkey,
+                                      int32_t from_posi, int32_t to_posi,
+                                      const bool drop_if_empty)
+{
+    assert(c->ewouldblock == false);
+    uint32_t del_count;
+    bool     dropped;
+
+    ENGINE_ERROR_CODE ret;
+    ret = mc_engine.v1->zset_elem_delete_by_position(mc_engine.v0, c, key, nkey,
+                                                     from_posi, to_posi, drop_if_empty,
+                                                     &del_count, &dropped, 0);
+    CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+
+    switch (ret) {
+    case ENGINE_SUCCESS:
+        STATS_ELEM_HITS(c, zop_delbyposition, key, nkey);
+        if (dropped) out_string(c, "DELETED_DROPPED");
+        else         out_string(c, "DELETED");
+        break;
+    case ENGINE_ELEM_ENOENT:
+        STATS_NONE_HITS(c, zop_delbyposition, key, nkey);
+        out_string(c, "NOT_FOUND_ELEMENT");
+        break;
+    case ENGINE_KEY_ENOENT:
+        STATS_MISSES(c, zop_delbyposition, key, nkey);
+        out_string(c, "NOT_FOUND");
+        break;
+    default:
+        STATS_CMD_NOKEY(c, zop_delbyposition);
+        if (ret == ENGINE_EBADTYPE) out_string(c, "TYPE_MISMATCH");
+        else handle_unexpected_errorcode_ascii(c, __func__, ret);
+    }
+}
+
 static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
 {
     assert(c != NULL);
@@ -14862,6 +14902,38 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
             process_zop_delbyscore(c, key, nkey, &srange,
                                    (c->coll_efilter.ncompval==0 ? NULL : &c->coll_efilter),
                                    count, drop_if_empty);
+        } else { /* pipe error */
+            conn_set_state(c, conn_new_cmd);
+        }
+    }
+    else if (strcmp(subcommand, "delbyposition") == 0) {
+        int32_t from_posi, to_posi;
+        bool drop_if_empty = false;
+
+        CHECK_NTOKENS(ntokens, 5, 7);
+
+        set_pipe_noreply_maybe(c, tokens, ntokens);
+
+        if (get_list_range_from_str(tokens[ZOP_KEY_TOKEN+1].value, &from_posi, &to_posi)) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+
+        if (ntokens >= 6) {
+            if (ntokens == 7 || c->noreply == false) {
+                drop_if_empty = (strcmp(tokens[ZOP_KEY_TOKEN+2].value, "drop")==0);
+            }
+            if ((ntokens == 6 && (c->noreply == false && drop_if_empty == false)) ||
+                (ntokens == 7 && (c->noreply == false || drop_if_empty == false))) {
+                print_invalid_command(c, tokens, ntokens);
+                out_string(c, "CLIENT_ERROR bad command line format");
+                return;
+            }
+        }
+
+        if (check_and_handle_pipe_state(c)) {
+            process_zop_delbyposition(c, key, nkey, from_posi, to_posi, drop_if_empty);
         } else { /* pipe error */
             conn_set_state(c, conn_new_cmd);
         }

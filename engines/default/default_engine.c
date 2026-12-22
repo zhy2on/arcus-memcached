@@ -1412,6 +1412,25 @@ default_zset_elem_delete_by_score(ENGINE_HANDLE* handle, const void* cookie,
     return ret;
 }
 
+static ENGINE_ERROR_CODE
+default_zset_elem_delete_by_position(ENGINE_HANDLE* handle, const void* cookie,
+                                     const void* key, const int nkey,
+                                     int from_posi, int to_posi,
+                                     const bool drop_if_empty,
+                                     uint32_t *del_count, bool *dropped,
+                                     uint16_t vbucket)
+{
+    struct default_engine *engine = get_handle(handle);
+    ENGINE_ERROR_CODE ret;
+    VBUCKET_GUARD(engine, vbucket);
+
+    ACTION_BEFORE_WRITE(cookie, key, nkey);
+    ret = zset_elem_delete_by_position(key, nkey, from_posi, to_posi, drop_if_empty,
+                                       del_count, dropped, cookie);
+    ACTION_AFTER_WRITE(cookie, engine, ret);
+    return ret;
+}
+
 /*
  * Item Attribute API
  */
@@ -2379,6 +2398,7 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_elem_count    = default_zset_elem_count,
          .zset_elem_delete   = default_zset_elem_delete,
          .zset_elem_delete_by_score = default_zset_elem_delete_by_score,
+         .zset_elem_delete_by_position = default_zset_elem_delete_by_position,
          /* Attributes API */
          .getattr          = default_getattr,
          .setattr          = default_setattr,

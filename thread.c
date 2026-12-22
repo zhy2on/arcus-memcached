@@ -797,6 +797,7 @@ void threadlocal_stats_clear(struct thread_stats *stats)
     stats->cmd_zop_count = 0;
     stats->cmd_zop_delete = 0;
     stats->cmd_zop_delbyscore = 0;
+    stats->cmd_zop_delbyposition = 0;
     stats->zop_create_oks = 0;
     stats->zop_insert_hits = 0;
     stats->zop_insert_misses = 0;
@@ -832,6 +833,9 @@ void threadlocal_stats_clear(struct thread_stats *stats)
     stats->zop_delbyscore_elem_hits = 0;
     stats->zop_delbyscore_none_hits = 0;
     stats->zop_delbyscore_misses = 0;
+    stats->zop_delbyposition_elem_hits = 0;
+    stats->zop_delbyposition_none_hits = 0;
+    stats->zop_delbyposition_misses = 0;
     /* attribute command stats */
     stats->cmd_getattr = 0;
     stats->cmd_setattr = 0;
@@ -1020,6 +1024,7 @@ void threadlocal_stats_aggregate(struct thread_stats *thread_stats, struct threa
         stats->cmd_zop_count += thread_stats[ii].cmd_zop_count;
         stats->cmd_zop_delete += thread_stats[ii].cmd_zop_delete;
         stats->cmd_zop_delbyscore += thread_stats[ii].cmd_zop_delbyscore;
+        stats->cmd_zop_delbyposition += thread_stats[ii].cmd_zop_delbyposition;
         stats->zop_create_oks += thread_stats[ii].zop_create_oks;
         stats->zop_insert_hits += thread_stats[ii].zop_insert_hits;
         stats->zop_insert_misses += thread_stats[ii].zop_insert_misses;
@@ -1055,6 +1060,9 @@ void threadlocal_stats_aggregate(struct thread_stats *thread_stats, struct threa
         stats->zop_delbyscore_elem_hits += thread_stats[ii].zop_delbyscore_elem_hits;
         stats->zop_delbyscore_none_hits += thread_stats[ii].zop_delbyscore_none_hits;
         stats->zop_delbyscore_misses += thread_stats[ii].zop_delbyscore_misses;
+        stats->zop_delbyposition_elem_hits += thread_stats[ii].zop_delbyposition_elem_hits;
+        stats->zop_delbyposition_none_hits += thread_stats[ii].zop_delbyposition_none_hits;
+        stats->zop_delbyposition_misses += thread_stats[ii].zop_delbyposition_misses;
         /* attribute command stats */
         stats->cmd_getattr += thread_stats[ii].cmd_getattr;
         stats->cmd_setattr += thread_stats[ii].cmd_setattr;

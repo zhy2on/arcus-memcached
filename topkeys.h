@@ -69,7 +69,8 @@
                     C(zop_position_elem_hits) C(zop_position_none_hits) C(zop_position_misses) \
                     C(zop_count_hits) C(zop_count_misses) \
                     C(zop_delete_elem_hits) C(zop_delete_none_hits) C(zop_delete_misses) \
-                    C(zop_delbyscore_elem_hits) C(zop_delbyscore_none_hits) C(zop_delbyscore_misses)
+                    C(zop_delbyscore_elem_hits) C(zop_delbyscore_none_hits) C(zop_delbyscore_misses) \
+                    C(zop_delbyposition_elem_hits) C(zop_delbyposition_none_hits) C(zop_delbyposition_misses)
 
 /* A list of attribute operations */
 #define TK_AOPS(C)  C(getattr_hits) C(getattr_misses) C(setattr_hits) C(setattr_misses)
