@@ -934,6 +934,12 @@ long query detection 대상이 되는 command는 아래와 같다.
 8. bop get
 9. bop count
 10. bop gbp
+11. zop getbyscore
+12. zop getbyposition
+13. zop randget
+14. zop count
+15. zop delbyscore
+16. zop delbyposition
 ```
 
 lqdetect command는 아래와 같다.
@@ -975,6 +981,12 @@ bop get : 81
 17:56:33.143326 127.0.0.1 <46> bop get arcustest-Collection_Btree:PiX8strLCv7iWywd1ZuE1 0x626B65795F62797465417272793130..0x626B65795F6279746541727279313530 efilter 0 48
 bop count : 0
 bop gbp : 0
+zop getbyscore : 0
+zop getbyposition : 0
+zop randget : 0
+zop count : 0
+zop delbyscore : 0
+zop delbyposition : 0
 ```
 
 stats 명령은 가장 최근 수행된(수행 중인) long query detection의 상태를 조회하고 그 결과는 아래와 같다.

@@ -40,4 +40,21 @@ void lqdetect_bop_count(char *client_ip, char *key, uint32_t access_count,
 void lqdetect_bop_delete(char *client_ip, char *key, uint32_t access_count,
                          const bkey_range *bkrange, const eflag_filter *efilter,
                          uint32_t count, const bool drop_if_empty);
+void lqdetect_zop_getbyscore(char *client_ip, char *key, uint32_t access_count,
+                             const score_range *srange, const eflag_filter *efilter,
+                             ENGINE_BTREE_ORDER order, uint32_t offset, uint32_t count,
+                             const bool delete, const bool drop_if_empty);
+void lqdetect_zop_getbyposition(char *client_ip, char *key, uint32_t elem_count,
+                                int32_t from_posi, int32_t to_posi,
+                                const bool delete, const bool drop_if_empty);
+void lqdetect_zop_randget(char *client_ip, char *key, uint32_t elem_count,
+                          uint32_t count, const bool delete, const bool drop_if_empty);
+void lqdetect_zop_count(char *client_ip, char *key, uint32_t access_count,
+                        const score_range *srange, const eflag_filter *efilter);
+void lqdetect_zop_delbyscore(char *client_ip, char *key, uint32_t access_count,
+                             const score_range *srange, const eflag_filter *efilter,
+                             uint32_t count, const bool drop_if_empty);
+void lqdetect_zop_delbyposition(char *client_ip, char *key, uint32_t del_count,
+                                int32_t from_posi, int32_t to_posi,
+                                const bool drop_if_empty);
 #endif

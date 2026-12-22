@@ -13959,6 +13959,12 @@ static void process_zop_getbyscore(conn *c, char *key, size_t nkey,
                                                srange, efilter, order, offset, count,
                                                delete, drop_if_empty, &eresult, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+#ifdef DETECT_LONG_QUERY
+    if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
+        lqdetect_zop_getbyscore(c->client_ip, key, eresult.opcost_or_eindex,
+                                srange, efilter, order, offset, count, delete, drop_if_empty);
+    }
+#endif
 
     switch (ret) {
     case ENGINE_SUCCESS:
@@ -14071,6 +14077,12 @@ static void process_zop_getbyposition(conn *c, char *key, size_t nkey,
                                                   from_posi, to_posi,
                                                   delete, drop_if_empty, &eresult, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+#ifdef DETECT_LONG_QUERY
+    if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
+        lqdetect_zop_getbyposition(c->client_ip, key, eresult.elem_count,
+                                   from_posi, to_posi, delete, drop_if_empty);
+    }
+#endif
 
     switch (ret) {
     case ENGINE_SUCCESS:
@@ -14182,6 +14194,12 @@ static void process_zop_randget(conn *c, char *key, size_t nkey,
     ret = mc_engine.v1->zset_elem_get_rand(mc_engine.v0, c, key, nkey, count,
                                            delete, drop_if_empty, &eresult, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+#ifdef DETECT_LONG_QUERY
+    if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
+        lqdetect_zop_randget(c->client_ip, key, eresult.elem_count,
+                             count, delete, drop_if_empty);
+    }
+#endif
 
     switch (ret) {
     case ENGINE_SUCCESS:
@@ -14222,6 +14240,11 @@ static void process_zop_count(conn *c, char *key, size_t nkey,
     ret = mc_engine.v1->zset_elem_count(mc_engine.v0, c, key, nkey,
                                         srange, efilter,
                                         &elem_count, &opcost, 0);
+#ifdef DETECT_LONG_QUERY
+    if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
+        lqdetect_zop_count(c->client_ip, key, opcost, srange, efilter);
+    }
+#endif
 
     switch (ret) {
     case ENGINE_SUCCESS:
@@ -14256,6 +14279,12 @@ static void process_zop_delbyscore(conn *c, char *key, size_t nkey,
                                                   srange, efilter, count, drop_if_empty,
                                                   &del_count, &opcost, &dropped, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+#ifdef DETECT_LONG_QUERY
+    if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
+        lqdetect_zop_delbyscore(c->client_ip, key, opcost,
+                                srange, efilter, count, drop_if_empty);
+    }
+#endif
 
     switch (ret) {
     case ENGINE_SUCCESS:
@@ -14291,6 +14320,12 @@ static void process_zop_delbyposition(conn *c, char *key, size_t nkey,
                                                      from_posi, to_posi, drop_if_empty,
                                                      &del_count, &dropped, 0);
     CONN_CHECK_AND_SET_EWOULDBLOCK(ret, c);
+#ifdef DETECT_LONG_QUERY
+    if (lqdetect_in_use && ret == ENGINE_SUCCESS) {
+        lqdetect_zop_delbyposition(c->client_ip, key, del_count,
+                                   from_posi, to_posi, drop_if_empty);
+    }
+#endif
 
     switch (ret) {
     case ENGINE_SUCCESS:

@@ -32,9 +32,15 @@ enum lq_detect_command {
     LQCMD_BOP_DELETE,
     LQCMD_BOP_GET,
     LQCMD_BOP_COUNT,
-    LQCMD_BOP_GBP
+    LQCMD_BOP_GBP,
+    LQCMD_ZOP_GETBYSCORE,
+    LQCMD_ZOP_GETBYPOSITION,
+    LQCMD_ZOP_RANDGET,
+    LQCMD_ZOP_COUNT,
+    LQCMD_ZOP_DELBYSCORE,
+    LQCMD_ZOP_DELBYPOSITION
 };
-#define LQCMD_COUNT (LQCMD_BOP_GBP+1) /* Number of long query detection target commands */
+#define LQCMD_COUNT (LQCMD_ZOP_DELBYPOSITION+1) /* Number of long query detection target commands */
 
 bool lqdetect_in_use = false;
 
@@ -42,7 +48,9 @@ static EXTENSION_LOGGER_DESCRIPTOR *mc_logger;
 static const char *command_str[LQCMD_COUNT] = {
     "sop get","mop delete", "mop get",
     "lop insert", "lop delete", "lop get",
-    "bop delete", "bop get", "bop count", "bop gbp"
+    "bop delete", "bop get", "bop count", "bop gbp",
+    "zop getbyscore", "zop getbyposition", "zop randget",
+    "zop count", "zop delbyscore", "zop delbyposition"
 };
 
 /* lqdetect stats structure */
@@ -92,6 +100,11 @@ static bool is_command_duplicated(char *key, enum lq_detect_command cmd, struct 
     case LQCMD_BOP_GET:
     case LQCMD_BOP_COUNT:
     case LQCMD_BOP_DELETE:
+    case LQCMD_ZOP_GETBYSCORE:
+    case LQCMD_ZOP_GETBYPOSITION:
+    case LQCMD_ZOP_COUNT:
+    case LQCMD_ZOP_DELBYSCORE:
+    case LQCMD_ZOP_DELBYPOSITION:
         for (int ii = 0; ii < nsaved; ii++) {
             if (strcmp(lqdetect.arg[cmd][ii].query, arg->query) == 0) {
                 return true;
@@ -101,6 +114,7 @@ static bool is_command_duplicated(char *key, enum lq_detect_command cmd, struct 
     case LQCMD_MOP_DELETE:
     case LQCMD_MOP_GET:
     case LQCMD_SOP_GET:
+    case LQCMD_ZOP_RANDGET:
         for (int ii = 0; ii < nsaved; ii++) {
             if (strcmp(lqdetect.arg[cmd][ii].query, arg->query) == 0) {
                 if (arg->count > 0) return true;
@@ -170,7 +184,7 @@ static void do_lqdetect_save_cmd(char *client_ip, char *key,
                                  enum lq_detect_command cmd,
                                  struct lq_detect_argument *arg)
 {
-    assert(cmd >= LQCMD_SOP_GET && cmd <= LQCMD_BOP_GBP);
+    assert(cmd >= LQCMD_SOP_GET && cmd <= LQCMD_ZOP_DELBYPOSITION);
     pthread_mutex_lock(&lqdetect.lock);
     if (lqdetect_in_use) {
         lqdetect.buffer[cmd].ntotal++;
@@ -204,6 +218,25 @@ static int do_make_bkeystring(char *buffer,
             bkptr = bkrange->to_bkey;
             bufptr += sprintf(bufptr, "..%"PRIu64"", *(uint64_t*)bkptr);
         }
+    }
+    /* efilter */
+    if (efilter != NULL) {
+        strcpy(bufptr, " efilter");
+        bufptr += strlen(bufptr);
+    }
+    return (bufptr - buffer);
+}
+
+static int do_make_scorestring(char *buffer,
+                               const score_range *srange,
+                               const eflag_filter *efilter)
+{
+    char *bufptr = buffer;
+    /* score */
+    bufptr += mc_double_to_str(srange->from_score, bufptr);
+    if (srange->to_score != srange->from_score) { /* range */
+        memcpy(bufptr, "..", 2); bufptr += 2;
+        bufptr += mc_double_to_str(srange->to_score, bufptr);
     }
     /* efilter */
     if (efilter != NULL) {
@@ -471,5 +504,85 @@ void lqdetect_bop_delete(char *client_ip, char *key, uint32_t access_count,
                  count, drop_if_empty ? " drop" : "");
         argument.overhead = access_count;
         do_lqdetect_save_cmd(client_ip, key, LQCMD_BOP_DELETE, &argument);
+    }
+}
+
+void lqdetect_zop_getbyscore(char *client_ip, char *key, uint32_t access_count,
+                             const score_range *srange, const eflag_filter *efilter,
+                             ENGINE_BTREE_ORDER order, uint32_t offset, uint32_t count,
+                             const bool delete, const bool drop_if_empty)
+{
+    if (access_count >= lqdetect.stats.threshold) {
+        struct lq_detect_argument argument;
+        int nwrite = do_make_scorestring(argument.query, srange, efilter);
+        snprintf(argument.query + nwrite, LQ_QUERY_SIZE - nwrite, "%s %u %u%s",
+                 order == BTREE_ORDER_DESC ? " desc" : "", offset, count,
+                 drop_if_empty ? " drop" : (delete ? " delete" : ""));
+        argument.overhead = access_count;
+        do_lqdetect_save_cmd(client_ip, key, LQCMD_ZOP_GETBYSCORE, &argument);
+    }
+}
+
+void lqdetect_zop_getbyposition(char *client_ip, char *key, uint32_t elem_count,
+                                int32_t from_posi, int32_t to_posi,
+                                const bool delete, const bool drop_if_empty)
+{
+    if (elem_count >= lqdetect.stats.threshold) {
+        struct lq_detect_argument argument;
+        snprintf(argument.query, LQ_QUERY_SIZE, "%d..%d%s", from_posi, to_posi,
+                 drop_if_empty ? " drop" : (delete ? " delete" : ""));
+        argument.overhead = elem_count;
+        do_lqdetect_save_cmd(client_ip, key, LQCMD_ZOP_GETBYPOSITION, &argument);
+    }
+}
+
+void lqdetect_zop_randget(char *client_ip, char *key, uint32_t elem_count,
+                          uint32_t count, const bool delete, const bool drop_if_empty)
+{
+    if (elem_count >= lqdetect.stats.threshold) {
+        struct lq_detect_argument argument;
+        snprintf(argument.query, LQ_QUERY_SIZE, "%u%s", count,
+                 drop_if_empty ? " drop" : (delete ? " delete" : ""));
+        argument.overhead = elem_count;
+        argument.count = count;
+        do_lqdetect_save_cmd(client_ip, key, LQCMD_ZOP_RANDGET, &argument);
+    }
+}
+
+void lqdetect_zop_count(char *client_ip, char *key, uint32_t access_count,
+                        const score_range *srange, const eflag_filter *efilter)
+{
+    if (access_count >= lqdetect.stats.threshold) {
+        struct lq_detect_argument argument;
+        do_make_scorestring(argument.query, srange, efilter);
+        argument.overhead = access_count;
+        do_lqdetect_save_cmd(client_ip, key, LQCMD_ZOP_COUNT, &argument);
+    }
+}
+
+void lqdetect_zop_delbyscore(char *client_ip, char *key, uint32_t access_count,
+                             const score_range *srange, const eflag_filter *efilter,
+                             uint32_t count, const bool drop_if_empty)
+{
+    if (access_count >= lqdetect.stats.threshold) {
+        struct lq_detect_argument argument;
+        int nwrite = do_make_scorestring(argument.query, srange, efilter);
+        snprintf(argument.query + nwrite, LQ_QUERY_SIZE - nwrite, " %u%s",
+                 count, drop_if_empty ? " drop" : "");
+        argument.overhead = access_count;
+        do_lqdetect_save_cmd(client_ip, key, LQCMD_ZOP_DELBYSCORE, &argument);
+    }
+}
+
+void lqdetect_zop_delbyposition(char *client_ip, char *key, uint32_t del_count,
+                                int32_t from_posi, int32_t to_posi,
+                                const bool drop_if_empty)
+{
+    if (del_count >= lqdetect.stats.threshold) {
+        struct lq_detect_argument argument;
+        snprintf(argument.query, LQ_QUERY_SIZE, "%d..%d%s", from_posi, to_posi,
+                 drop_if_empty ? " drop" : "");
+        argument.overhead = del_count;
+        do_lqdetect_save_cmd(client_ip, key, LQCMD_ZOP_DELBYPOSITION, &argument);
     }
 }
