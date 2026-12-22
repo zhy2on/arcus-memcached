@@ -1359,6 +1359,22 @@ default_zset_elem_position(ENGINE_HANDLE* handle, const void* cookie,
     return ret;
 }
 
+static ENGINE_ERROR_CODE
+default_zset_elem_count(ENGINE_HANDLE* handle, const void* cookie,
+                        const void* key, const int nkey,
+                        const score_range *srange, const eflag_filter *efilter,
+                        uint32_t *elem_count, uint32_t *opcost,
+                        uint16_t vbucket)
+{
+    struct default_engine *engine = get_handle(handle);
+    ENGINE_ERROR_CODE ret;
+    VBUCKET_GUARD(engine, vbucket);
+
+    ACTION_BEFORE_READ(cookie, key, nkey);
+    ret = zset_elem_count(key, nkey, srange, efilter, elem_count, opcost);
+    return ret;
+}
+
 /*
  * Item Attribute API
  */
@@ -2323,6 +2339,7 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_elem_get_by_position = default_zset_elem_get_by_position,
          .zset_elem_get_rand = default_zset_elem_get_rand,
          .zset_elem_position = default_zset_elem_position,
+         .zset_elem_count    = default_zset_elem_count,
          /* Attributes API */
          .getattr          = default_getattr,
          .setattr          = default_setattr,

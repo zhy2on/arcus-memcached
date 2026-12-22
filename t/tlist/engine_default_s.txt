@@ -53,6 +53,7 @@
 ./t/coll_zop_getbyposition.t
 ./t/coll_zop_randget.t
 ./t/coll_zop_position.t
+./t/coll_zop_count.t
 ./t/daemonize.t
 ./t/dash-M.t
 ./t/evictions.t

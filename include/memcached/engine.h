@@ -667,6 +667,13 @@ extern "C" {
                                                 ENGINE_BTREE_ORDER order,
                                                 int *position, double *score, uint16_t vbucket);
 
+        ENGINE_ERROR_CODE (*zset_elem_count)(ENGINE_HANDLE* handle, const void* cookie,
+                                             const void* key, const int nkey,
+                                             const score_range *srange,
+                                             const eflag_filter *efilter,
+                                             uint32_t *elem_count, uint32_t *opcost,
+                                             uint16_t vbucket);
+
         /*
          * ATTR Interface
          */

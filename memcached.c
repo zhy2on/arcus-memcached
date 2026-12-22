@@ -8474,6 +8474,7 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("cmd_zop_getbyposition", "%"PRIu64, thread_stats.cmd_zop_getbyposition);
     APPEND_STAT("cmd_zop_randget", "%"PRIu64, thread_stats.cmd_zop_randget);
     APPEND_STAT("cmd_zop_position", "%"PRIu64, thread_stats.cmd_zop_position);
+    APPEND_STAT("cmd_zop_count", "%"PRIu64, thread_stats.cmd_zop_count);
     APPEND_STAT("cmd_getattr", "%"PRIu64, thread_stats.cmd_getattr);
     APPEND_STAT("cmd_setattr", "%"PRIu64, thread_stats.cmd_setattr);
     APPEND_STAT("get_hits", "%"PRIu64, thread_stats.get_hits);
@@ -8582,6 +8583,8 @@ static void server_stats(ADD_STAT add_stats, conn *c, bool aggregate)
     APPEND_STAT("zop_position_elem_hits", "%"PRIu64, thread_stats.zop_position_elem_hits);
     APPEND_STAT("zop_position_none_hits", "%"PRIu64, thread_stats.zop_position_none_hits);
     APPEND_STAT("zop_position_misses", "%"PRIu64, thread_stats.zop_position_misses);
+    APPEND_STAT("zop_count_hits", "%"PRIu64, thread_stats.zop_count_hits);
+    APPEND_STAT("zop_count_misses", "%"PRIu64, thread_stats.zop_count_misses);
     APPEND_STAT("getattr_misses", "%"PRIu64, thread_stats.getattr_misses);
     APPEND_STAT("getattr_hits", "%"PRIu64, thread_stats.getattr_hits);
     APPEND_STAT("setattr_misses", "%"PRIu64, thread_stats.setattr_misses);
@@ -10193,6 +10196,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "zop getbyposition <key> <position or \"position range\"> [delete|drop]\\r\\n" "\n"
         "\t" "zop randget <key> <count> [delete|drop]\\r\\n" "\n"
         "\t" "zop position <key> <bytes> <order> [getscore]\\r\\n<member>\\r\\n" "\n"
+        "\t" "zop count <key> <score or \"score range\"> [<eflag_filter>]\\r\\n" "\n"
         "\n"
         "\t" "* <attributes> : <flags> <exptime> [<maxcount>] [<ovflaction>] [unreadable]" "\n"
         "\t" "* <eflag_update> : [<offset> <bitwop>] <value>" "\n"
@@ -14145,6 +14149,37 @@ static void process_zop_randget(conn *c, char *key, size_t nkey,
     }
 }
 
+static void process_zop_count(conn *c, char *key, size_t nkey,
+                              const score_range *srange, const eflag_filter *efilter)
+{
+    char buffer[32];
+    uint32_t elem_count;
+    uint32_t opcost; /* operation cost */
+
+    ENGINE_ERROR_CODE ret;
+    ret = mc_engine.v1->zset_elem_count(mc_engine.v0, c, key, nkey,
+                                        srange, efilter,
+                                        &elem_count, &opcost, 0);
+
+    switch (ret) {
+    case ENGINE_SUCCESS:
+        STATS_HITS(c, zop_count, key, nkey);
+        sprintf(buffer, "COUNT=%u", elem_count);
+        out_string(c, buffer);
+        break;
+    case ENGINE_KEY_ENOENT:
+    case ENGINE_UNREADABLE:
+        STATS_MISSES(c, zop_count, key, nkey);
+        if (ret == ENGINE_KEY_ENOENT) out_string(c, "NOT_FOUND");
+        else                          out_string(c, "UNREADABLE");
+        break;
+    default:
+        STATS_CMD_NOKEY(c, zop_count);
+        if (ret == ENGINE_EBADTYPE) out_string(c, "TYPE_MISMATCH");
+        else handle_unexpected_errorcode_ascii(c, __func__, ret);
+    }
+}
+
 static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
 {
     assert(c != NULL);
@@ -14608,6 +14643,43 @@ static void process_zop_command(conn *c, token_t *tokens, const size_t ntokens)
         c->coll_getscore = getscore;
 
         process_zop_prepare_nread(c, (int)OPERATION_ZOP_POSITION, vlen);
+    }
+    else if (strcmp(subcommand, "count") == 0) {
+        score_range srange;
+
+        CHECK_NTOKENS(ntokens, 5, 10);
+
+        if (get_score_range_from_str(tokens[ZOP_KEY_TOKEN+1].value, &srange)) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+
+        int read_ntokens = ZOP_KEY_TOKEN + 2;
+        int post_ntokens = 1; /* "\r\n" */
+        int rest_ntokens = ntokens - read_ntokens - post_ntokens;
+
+        if (rest_ntokens >= 3) {
+            int used_ntokens = get_efilter_from_tokens(&tokens[read_ntokens], rest_ntokens,
+                                                       &c->coll_efilter);
+            if (used_ntokens == -1) {
+                print_invalid_command(c, tokens, ntokens);
+                out_string(c, "CLIENT_ERROR bad command line format");
+                return;
+            }
+            rest_ntokens -= used_ntokens;
+        } else {
+            c->coll_efilter.ncompval = 0;
+        }
+
+        if (rest_ntokens != 0) {
+            print_invalid_command(c, tokens, ntokens);
+            out_string(c, "CLIENT_ERROR bad command line format");
+            return;
+        }
+
+        process_zop_count(c, key, nkey, &srange,
+                          (c->coll_efilter.ncompval==0 ? NULL : &c->coll_efilter));
     }
     else if (strcmp(subcommand, "create") == 0) {
         CHECK_NTOKENS(ntokens, 6, 10);
