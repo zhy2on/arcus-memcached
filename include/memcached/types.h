@@ -159,7 +159,8 @@ extern "C" {
         OPERATION_ZOP_GET,           /**< ZSet operation with get element semantics */
         OPERATION_ZOP_GETBYSCORE,    /**< ZSet operation with get element by score */
         OPERATION_ZOP_GETBYPOSITION, /**< ZSet operation with get element by position */
-        OPERATION_ZOP_RANDGET        /**< ZSet operation with get random element */
+        OPERATION_ZOP_RANDGET,       /**< ZSet operation with get random element */
+        OPERATION_ZOP_POSITION       /**< ZSet operation with get position of element */
     } ENGINE_COLL_OPERATION;
 
     /* item type */

@@ -361,6 +361,8 @@ struct conn {
     uint8_t      coll_neflag;  /* eflag length in zset collection */
     ENGINE_UPDATE_COND coll_cond; /* score update condition in zset collection */
     double       coll_delta;   /* delta of incr/decr in zset collection */
+    ENGINE_BTREE_ORDER coll_order; /* order of zop position */
+    bool         coll_getscore; /* getscore flag of zop position */
 
     /* data for the nread state */
 

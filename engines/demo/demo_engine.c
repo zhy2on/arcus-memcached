@@ -766,6 +766,16 @@ Demo_zset_elem_get_rand(ENGINE_HANDLE* handle, const void* cookie,
     return ENGINE_ENOTSUP;
 }
 
+static ENGINE_ERROR_CODE
+Demo_zset_elem_position(ENGINE_HANDLE* handle, const void* cookie,
+                        const void* key, const int nkey,
+                        const char *member, const uint32_t nbytes,
+                        ENGINE_BTREE_ORDER order,
+                        int *position, double *score, uint16_t vbucket)
+{
+    return ENGINE_ENOTSUP;
+}
+
 /*
  * Item Attribute API
  */
@@ -1007,6 +1017,7 @@ create_instance(uint64_t interface, GET_SERVER_API get_server_api,
          .zset_elem_get_by_score = Demo_zset_elem_get_by_score,
          .zset_elem_get_by_position = Demo_zset_elem_get_by_position,
          .zset_elem_get_rand = Demo_zset_elem_get_rand,
+         .zset_elem_position = Demo_zset_elem_position,
          /* Attributes API */
          .getattr          = Demo_getattr,
          .setattr          = Demo_setattr,
