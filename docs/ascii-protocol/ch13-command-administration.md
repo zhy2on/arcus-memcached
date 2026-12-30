@@ -377,6 +377,7 @@ STAT max_list_size 50000
 STAT max_set_size 50000
 STAT max_map_size 50000
 STAT max_btree_size 50000
+STAT max_zset_size 50000
 STAT max_element_bytes 16384
 STAT scrub_count 96
 STAT max_stats_prefixes 50
@@ -416,6 +417,7 @@ END
 | max_set_size       | set collection의 최대 element 개수                           |
 | max_map_size       | map collection의 최대 element 개수                           |
 | max_btree_size     | btree collection의 최대 element 개수                         |
+| max_zset_size      | zset collection의 최대 element 개수                          |
 | max_element_bytes  | collection element 데이터의 최대 크기                        |
 | max_stats_prefixes | prefix stat 정보를 조회하는 명령이 가능한 prefix 최대 개수       |
 | topkeys            | 추적하고 있는 topkey 개수                                    |
@@ -843,7 +845,7 @@ config maxconns [<maxconn>]\r\n
 
 ```
 config max_<collection>_size [<max_size>]\r\n
-* <collection>: list|set|btree|map
+* <collection>: list|set|btree|map|zset
 ```
 
 기본 설정은 50000개이며 최소 10000개, 최대 1000000개 까지 설정할 수 있다. 기존 값보다 작게 설정할 수 없다. 기본 설정보다 큰 값으로 설정하고 나서, 한 번에 많은 element 들을 조회한다면 조회 응답 속도가 느려질 뿐만 아니라 다른 연산의 응답 속도에도 부정적 영향을 미친다. 따라서, 주의 사항으로, 최대 element 수를 늘리더라도 응용은  한번에 적은 수의 element 만을 조회하는 요청을 반복하는 형태로 구현하여야 한다.

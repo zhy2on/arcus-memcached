@@ -404,6 +404,7 @@ static void settings_init(void)
     settings.max_set_size = 50000; /* DEFAULT_MAX_SET_SIZE */
     settings.max_map_size = 50000; /* DEFAULT_MAX_MAP_SIZE */
     settings.max_btree_size = 50000; /* DEFAULT_MAX_BTREE_SIZE */
+    settings.max_zset_size = 50000; /* DEFAULT_MAX_ZSET_SIZE */
     settings.max_element_bytes = 16 * 1024; /* DEFAULT_MAX_ELEMENT_BYTES */
     settings.scrub_count = 96; /* DEFAULT_SCRUB_COUNT */
     settings.max_stats_prefixes = 50;
@@ -8727,6 +8728,7 @@ static void process_stats_settings(ADD_STAT add_stats, void *c)
     APPEND_STAT("max_set_size", "%u", settings.max_set_size);
     APPEND_STAT("max_map_size", "%u", settings.max_map_size);
     APPEND_STAT("max_btree_size", "%u", settings.max_btree_size);
+    APPEND_STAT("max_zset_size", "%u", settings.max_zset_size);
     APPEND_STAT("max_element_bytes", "%u", settings.max_element_bytes);
     APPEND_STAT("scrub_count", "%u", settings.scrub_count);
     APPEND_STAT("max_stats_prefixes", "%u", settings.max_stats_prefixes);
@@ -9691,6 +9693,9 @@ static void process_config_maxcollsize_command(conn *c, token_t *tokens, const s
         case ITEM_TYPE_BTREE:
             sprintf(buf, "max_btree_size %u\r\nEND", settings.max_btree_size);
             break;
+        case ITEM_TYPE_ZSET:
+            sprintf(buf, "max_zset_size %u\r\nEND", settings.max_zset_size);
+            break;
         }
         out_string(c, buf);
     }
@@ -9712,6 +9717,9 @@ static void process_config_maxcollsize_command(conn *c, token_t *tokens, const s
                 break;
             case ITEM_TYPE_BTREE:
                 settings.max_btree_size = maxsize;
+                break;
+            case ITEM_TYPE_ZSET:
+                settings.max_zset_size = maxsize;
                 break;
             }
         }
@@ -10015,6 +10023,9 @@ static void process_config_command(conn *c, token_t *tokens, const size_t ntoken
     }
     else if (strcmp(config_key, "max_btree_size") == 0) {
         process_config_maxcollsize_command(c, tokens, ntokens, ITEM_TYPE_BTREE);
+    }
+    else if (strcmp(config_key, "max_zset_size") == 0) {
+        process_config_maxcollsize_command(c, tokens, ntokens, ITEM_TYPE_ZSET);
     }
     else if (strcmp(config_key, "max_element_bytes") == 0) {
         process_config_maxelembytes_command(c, tokens, ntokens);
@@ -10357,6 +10368,7 @@ static void process_help_command(conn *c, token_t *tokens, const size_t ntokens)
         "\t" "config max_set_size [<maxsize>]\\r\\n" "\n"
         "\t" "config max_map_size [<maxsize>]\\r\\n" "\n"
         "\t" "config max_btree_size [<maxsize>]\\r\\n" "\n"
+        "\t" "config max_zset_size [<maxsize>]\\r\\n" "\n"
         "\t" "config max_element_bytes [<maxbytes>]\\r\\n" "\n"
         "\t" "config scrub_count [<count>]\\r\\n" "\n"
         "\t" "config max_stats_prefixes [<value>]\\r\\n" "\n"
@@ -17523,6 +17535,10 @@ static void settings_reload_engine_config(void)
     ret = mc_engine.v1->get_config(mc_engine.v0, NULL, "max_btree_size", (void*)&maxsize);
     if (ret == ENGINE_SUCCESS) {
         settings.max_btree_size = maxsize;
+    }
+    ret = mc_engine.v1->get_config(mc_engine.v0, NULL, "max_zset_size", (void*)&maxsize);
+    if (ret == ENGINE_SUCCESS) {
+        settings.max_zset_size = maxsize;
     }
     ret = mc_engine.v1->get_config(mc_engine.v0, NULL, "max_element_bytes", (void*)&maxbytes);
     if (ret == ENGINE_SUCCESS) {
